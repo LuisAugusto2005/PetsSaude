@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "com.example.mypet"
+    namespace = "com.vitalwatch.app"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.example.mypet"
+        applicationId = "com.vitalwatch.app"
         minSdk = 24
         targetSdk = 35
         versionCode = 1
@@ -67,6 +67,7 @@ dependencies {
     implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.core)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.navigation.compose)
     implementation(libs.okhttp)
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
