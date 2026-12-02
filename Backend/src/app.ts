@@ -4,6 +4,8 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { pinoHttp } from 'pino-http';
 import mongoose from 'mongoose';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { corsOrigins, isProduction, isTest } from './config/env.js';
 // Registra TODOS os models, inclusive os que ainda nao tem rota. Ver o
 // comentario do arquivo: sem isso o syncIndexes do boot nao os enxerga.
@@ -18,6 +20,13 @@ import { deviceRouter } from './modules/devices/device.routes.js';
 import { alertRouter } from './modules/telemetry/telemetry.routes.js';
 import { ingestRouter } from './modules/ingest/ingest.routes.js';
 import { mountDocs } from './docs/openapi.js';
+
+// Compilado para dist/app.js pelo tsc (rootDir src, outDir dist, um nivel so).
+// public/ fica fora de src/, ao lado de dist/, porque o tsc so copia .ts: um
+// caminho relativo a este arquivo sobrevive ao build tanto em dev (tsx
+// src/server.ts) quanto em produção (node dist/server.js), sem depender de
+// qual seja o cwd de quem iniciou o processo.
+const PASTA_PUBLICA = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
 /**
  * Monta a app sem abrir porta. server.ts faz o listen; os testes montam isto
@@ -94,6 +103,10 @@ export function createApp(): Express {
   app.use('/api/ingest', ingestRouter);
 
   mountDocs(app);
+
+  // Painel de administração: HTML/JS estático, autentica contra a própria
+  // API (mesma origem, então CORS não entra em jogo).
+  app.use('/admin', express.static(path.join(PASTA_PUBLICA, 'admin')));
 
   app.use(notFoundHandler);
   app.use(errorHandler);
