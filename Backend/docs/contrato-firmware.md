@@ -131,8 +131,23 @@ Guardar em base64url é de propósito: cabe em header HTTP e em NVS sem escape.
 
 ## 4. A chamada
 
+O servidor está no ar em **`https://vitalwatchserver.onrender.com`**, e é esse o
+host das chamadas abaixo.
+
+Dois pontos que mudam o firmware:
+
+- **O TLS termina no Render**, então a pulseira precisa do bundle de CA para
+  falar HTTPS direto. Se não couber na flash ou na RAM do handshake, o caminho
+  vira BLE e o TLS passa a ser problema do celular — é a pergunta 1 da seção 6,
+  e ela decide o transporte.
+- **O serviço hiberna** depois de 15 min sem tráfego, e a primeira requisição
+  depois disso leva cerca de 50 s. O timeout do cliente HTTP precisa caber
+  nisso, senão a pulseira conclui que o servidor caiu toda manhã e entra em
+  retry sem motivo.
+
 ```http
-POST /api/ingest/telemetry
+POST /api/ingest/telemetry HTTP/1.1
+Host: vitalwatchserver.onrender.com
 Authorization: Bearer vwd_<token do aparelho>
 Content-Type: application/json
 
@@ -260,10 +275,165 @@ sai um documento só, e que quem chegou primeiro fica.
 
 ## 7. O que ainda não existe
 
-- **Canal de descida.** Reconhecer um alerta no app registra quem atendeu e
-  quando, mas **não apaga a luz da pulseira**: `panic` e `fall` são latched no
-  firmware e continuam acesos no aparelho e no painel do gateway. Não há caminho
-  do servidor para a pulseira. Precisa ser desenhado junto.
+- **~~Canal de descida.~~** Existe agora, e está na seção 8. O que falta é a
+  parte do firmware.
 - **Notificação pelo servidor.** O fan-out 3×@0/7/14 s é do firmware, via ntfy.
   O servidor sabe quem deveria receber (`permissions.receiveAlerts`), mas não
   envia nada.
+
+---
+
+## 8. Canal de descida: comandos do servidor para a pulseira
+
+Esta seção é nova. O servidor já implementa tudo que está aqui do lado dele; o
+que falta é a parte do firmware.
+
+### 8.1. A ideia: a resposta do POST é o canal
+
+A pulseira não pode manter conexão aberta — ela já gasta 40 mA e dura 8 horas,
+e o documento de bateria nomeia o rádio como principal culpado. Então o canal
+de descida **não é uma conexão nova**: é a resposta do `POST /api/ingest/telemetry`
+que ela já faz.
+
+Custo de energia: **zero**. A pulseira escuta exatamente quando já estava
+transmitindo. E funciona igual nas duas topologias — se quem posta é a pulseira
+por WiFi, é ela que recebe; se é o gateway, é ele; se é o celular por BLE, é o
+celular que recebe e repassa. O servidor não precisa saber qual.
+
+### 8.2. O formato
+
+A resposta continua **202** e ganha um campo. Campo novo em resposta não quebra
+parser nenhum.
+
+```json
+{
+  "gravadas": 1,
+  "duplicadas": 0,
+  "amostradas": 29,
+  "alertas": { "criados": 0, "atualizados": 0 },
+
+  "descida": {
+    "band": 12,
+    "ack": { "boot_id": 42, "until_ms": 512400 },
+    "config": { "version": 7, "fall_sensitivity": 3, "sample_interval_ms": 2000 },
+    "commands": [{ "nonce": "k3Jd9xQ2", "cmd": "beep", "code": 4, "arg": 2 }]
+  }
+}
+```
+
+`descida` é **omitido quando não há nada**, que é o caso comum a cada 2 s. Cada
+bloco interno também é omitido quando vazio.
+
+### 8.3. `ack` é estado, não evento
+
+```json
+"ack": { "boot_id": 42, "until_ms": 512400 }
+```
+
+Significa: **destrave todo alerta latched (`panic`, `fall`) cujo `since_ms` seja
+menor ou igual a `until_ms`.**
+
+É uma marca d'água, não uma lista de ocorrências, e a razão é o próprio
+firmware: o comando que existe é `ACK_ALERTS`, que reconhece todos de uma vez e
+limpa a lista. Não existe "reconheça esta ocorrência". Uma lista seria uma
+precisão que o aparelho não sabe executar.
+
+Três regras:
+
+- **Confira o `boot_id`.** Se não casar com o seu, **ignore o bloco inteiro**. É
+  a proteção contra destravar o alerta errado depois de um reboot.
+- **Vem repetido** a cada resposta, enquanto o servidor não vir o alerta
+  apagado. Reprocessar é inofensivo e é justamente o mecanismo de recuperação de
+  resposta perdida. **Não trate como evento.**
+- A confirmação é o frame seguinte: quando o alerta sair de `alerts[]` ou vier
+  `active:false`, o servidor para de mandar sozinho.
+
+### 8.4. `config` é estado, com versão
+
+```json
+"config": { "version": 7, "fall_sensitivity": 3, "sample_interval_ms": 2000 }
+```
+
+Aplique e **guarde a versão na NVS**. A partir daí, mande `config_version: 7` em
+todo frame. Enquanto o servidor não vir esse eco, continua mandando; quando
+igualar, para. Sem fila e sem confirmação explícita.
+
+**Os nomes dos campos de limiar ainda precisam ser combinados.** Os que estão aí
+são palpite nosso — nos digam quais limiares existem de verdade no firmware e
+trocamos.
+
+### 8.5. `commands` é fila, entregue uma vez
+
+```json
+"commands": [ { "nonce": "k3Jd9xQ2", "cmd": "beep", "code": 4, "arg": 2 } ]
+```
+
+- **Chaveie por `code`, nunca por `cmd`.** O nome é para humano ler em log. A
+  alocação de códigos continua sendo de vocês; nós só repetimos o que está
+  documentado e **nunca inventamos código**.
+- `nonce` é o mesmo campo que o quadro CMD já carrega. Mesmo nonce duas vezes =
+  executar uma vez, que é o que vocês já fazem.
+- Hoje o servidor só emite `beep` (4), `test_panic` (2) e `test_fall` (3).
+- Vale 5 minutos. Depois disso o servidor descarta, e um beep que não chegou não
+  deve tocar quando a pulseira sair do bolso.
+
+### 8.6. Os pedidos, em ordem de importância
+
+**1. O conflito entre economia de bateria e o canal de descida.** Este é o
+pedido que importa, e ele não é sobre HTTP.
+
+A etapa 1 do roteiro de bateria — _"rádio ligado apenas nos envios"_, que levaria
+de 8 h para 5–7 dias — **elimina a janela de escuta de 40 ms a cada 200 ms**. É
+dessa janela que o canal CMD depende hoje. A etapa 2 (dormir enquanto o paciente
+está parado) piora: "parado" é exatamente o estado logo depois de uma queda,
+quando alguém está tentando apagar o alerta.
+
+Os dois documentos não se falam, e ninguém reconciliou isso. O pedido é um só:
+
+> **Quando a etapa 1 entrar, o gateway deve responder ao `STATE` da pulseira com
+> o quadro `CMD` dentro da mesma janela de vigília** — em vez de falar quando
+> quer e torcer para ela estar ouvindo.
+
+Note que é a mesma ideia do piggyback HTTP, um salto abaixo. A arquitetura fica
+uniforme: quem envia, recebe na resposta. A economia de bateria força essa
+mudança de qualquer jeito — melhor desenhá-la de propósito agora do que
+descobrir na etapa 1 que o ack parou de funcionar.
+
+**2. `boot_id` deixou de ser importante e virou bloqueante.** Já era o pedido 2.1
+por causa da ingestão. Agora é também o único identificador de ligada que
+servidor e pulseira compartilham: sem ele, "estes alertas estão reconhecidos"
+não é expressável sem risco de destravar o pânico errado depois de um reboot.
+
+**3. Ler o bloco `descida` da resposta.** Hoje a pulseira pode estar descartando
+o corpo da resposta. Ler exige buffer.
+
+**4. `config_version` no frame.** Sem o eco, a reconciliação de limiares é cega e
+o servidor reenvia para sempre.
+
+**5. `?band=N` na API local do gateway.** Hoje `/api/alerts/ack` e `/api/test/*`
+agem só na "pulseira em destaque". Com duas pulseiras no ar, não há como
+reconhecer o alerta da pulseira 7 se a 12 estiver em destaque. Vocês ofereceram
+isso no documento (_"é só pedir que fazemos no firmware"_) — estamos pedindo.
+
+Melhor ainda que quatro rotas: **uma rota genérica** `POST /api/cmd?band=7` com
+`code`, `arg` e `nonce` no corpo. Aí o celular repassa o bloco de descida sem
+tabela de tradução, e comando novo não exige app novo.
+
+**6. Um POST por pulseira.** Não agreguem bandas diferentes no mesmo POST. O
+servidor já recusa lote misturado com 400, e isso mantém a descida sem
+ambiguidade.
+
+### 8.7. Perguntas para a conversa
+
+1. Depois da etapa 1 de bateria, de quanto em quanto tempo a pulseira envia? Esse
+   número vira a latência do ack, e precisa caber numa promessa ("o alerta apaga
+   em até N segundos").
+2. A pulseira em modo `wifi` tem RAM e flash para o handshake TLS até o Render —
+   **e para bufferizar a resposta?**
+3. O `nonce` do quadro CMD é de que largura? Sobrevive a reboot?
+4. `TEST_PANIC` marca o alerta como simulado em algum campo? `fall.simulated`
+   existe e o servidor já guarda; **`panic` não tem equivalente**. Sem isso, um
+   pânico de teste disparado de longe entra no prontuário indistinguível de um
+   real. É o nosso maior incômodo com expor os testes pela nuvem.
+5. O que a pulseira faz com um `code` desconhecido? Deve ignorar em silêncio, não
+   travar nem reiniciar.

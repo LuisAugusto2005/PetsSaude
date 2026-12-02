@@ -189,6 +189,52 @@ private fun Conectado(vm: VitalWatchViewModel, sessao: Sessao.Ativa) {
 
     HorizontalDivider()
 
+    // --- Comandos pela nuvem ------------------------------------------------
+    //
+    // Diferente dos testes na aba Config., que falam com o gateway na rede
+    // local: daqui o comando sobe para o servidor, fica guardado, e desce na
+    // resposta do proximo repasse de telemetria. Funciona de qualquer lugar,
+    // e nao exige que a pulseira mantenha conexao nenhuma.
+    Text("Comandos pela nuvem", style = MaterialTheme.typography.titleLarge)
+
+    if (vm.pulseiraNoBackend == null) {
+        Text(
+            "Esperando o primeiro repasse de telemetria para saber qual pulseira é no " +
+                "servidor. Os botões ligam sozinhos quando isso acontecer.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+    } else {
+        Text(
+            "O comando não é instantâneo: ele desce junto com a próxima telemetria. " +
+                "Se a pulseira estiver desligada, expira em 5 minutos.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.outline,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { vm.mandarComandoPeloServidor("beep", 2) }) {
+                Text("Apitar")
+            }
+            OutlinedButton(onClick = { vm.mandarComandoPeloServidor("test_fall") }) {
+                Text("Simular queda")
+            }
+        }
+        OutlinedButton(onClick = { vm.mandarComandoPeloServidor("test_panic") }) {
+            Text("Simular pânico")
+        }
+    }
+
+    // A volta do circuito. É isto que torna o canal testável sem pulseira
+    // nenhuma: o comando sobe, e aparece aqui quando o servidor o devolve.
+    vm.ultimaDescida?.let {
+        Text(
+            "O servidor mandou para a pulseira: $it",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+
+    HorizontalDivider()
+
     Text("Alertas registrados", style = MaterialTheme.typography.titleLarge)
     if (vm.alertasDoBackend.isEmpty()) {
         Text("Nenhum alerta registrado para este paciente.", style = MaterialTheme.typography.bodySmall)

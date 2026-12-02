@@ -350,7 +350,7 @@ export async function listAssignments(deviceId: string): Promise<unknown[]> {
 }
 
 /** Precisa de vinculo ativo com manageDevice, ou ser admin. */
-async function assertPodeGerenciarPulseiraDoPaciente(
+export async function assertPodeGerenciarPulseiraDoPaciente(
   patientId: Types.ObjectId,
   actor: AuthenticatedUser,
 ): Promise<void> {

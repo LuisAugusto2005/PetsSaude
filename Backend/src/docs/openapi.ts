@@ -283,7 +283,7 @@ rotaJson({
   tags: ['Telemetria'],
   summary: 'Reconhece um alerta',
   description:
-    'Assina quem atendeu e tira o alerta da lista de ativos. Exige a permissao acknowledgeAlerts no vinculo: a enfermagem nasce com ela, o responsavel nao (configuravel pelo vinculo dono). Idempotente. LIMITE IMPORTANTE: nao chega a pulseira - panic e fall continuam acesos no aparelho e no painel do gateway, porque nao existe canal de descida. A propagacao entra com a ingestao.',
+    'Assina quem atendeu E pede que a pulseira destrave. Exige a permissao acknowledgeAlerts no vinculo: a enfermagem nasce com ela, o responsavel nao (configuravel pelo vinculo dono). Idempotente. A descida nao e instantanea: grava uma marca dagua em Device.desired.ack que a pulseira recebe na resposta do proximo POST de telemetria dela, entao a luz apaga no ciclo seguinte. Nao ha confirmacao direta - o frame que mostra o alerta apagado e o que confirma, e so entao acknowledgedVia vira "device". Se a pulseira estiver desligada, a marca espera pela proxima ligada; se ela reiniciar, o reboot ja destravou e a marca e descartada.',
   params: idParam,
   protegida: true,
   respostas: { 200: { description: 'Alerta reconhecido' } },

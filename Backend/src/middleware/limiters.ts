@@ -56,3 +56,26 @@ export const ingestLimiter = rateLimit({
   },
   skip: () => isTest,
 });
+
+/**
+ * Comandos para a pulseira: 10 por minuto por usuario.
+ *
+ * Bem mais apertado que o ingestLimiter, e de proposito: aquilo e maquina
+ * falando com maquina, isto e dedo humano. Um laco de retry no app nao deve
+ * virar fila de 600 apitos no pulso de um paciente, e ninguem aperta "tocar
+ * para achar a pulseira" dez vezes por minuto com intencao legitima.
+ */
+export const comandoLimiter = rateLimit({
+  windowMs: 60_000,
+  limit: 10,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => (req.user ? `user:${req.user.id}` : `ip:${ipKeyGenerator(req.ip ?? '')}`),
+  message: {
+    erro: {
+      codigo: 'TOO_MANY_REQUESTS',
+      mensagem: 'Muitos comandos seguidos. Espere um pouco.',
+    },
+  },
+  skip: () => isTest,
+});

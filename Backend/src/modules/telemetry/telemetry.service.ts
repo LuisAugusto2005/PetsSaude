@@ -4,6 +4,8 @@ import { AppError } from '../../shared/AppError.js';
 import type { AuthenticatedUser } from '../../shared/types.js';
 import { paginated } from '../../shared/validation.js';
 import { CareLink } from '../carelinks/careLink.model.js';
+import { armarAck } from '../commands/command.service.js';
+import { Device } from '../devices/device.model.js';
 import { Alert, type AlertDoc, type AlertPlano } from './alert.model.js';
 import { Reading, type ReadingPlano } from './reading.model.js';
 import type { ListAlertsQuery, ListReadingsQuery } from './telemetry.schemas.js';
@@ -61,13 +63,17 @@ export async function listAlerts(patientId: Types.ObjectId, query: ListAlertsQue
 }
 
 /**
- * Reconhece um alerta: assina quem atendeu e tira da lista de ativos.
+ * Reconhece um alerta: assina quem atendeu E pede que a pulseira destrave.
  *
- * ATENCAO ao limite: isto NAO chega a pulseira. panic e fall sao latched no
- * firmware e continuam acesos no aparelho e no painel do gateway, porque nao
- * existe canal de descida do backend para o gateway. O que isto registra e
- * "quem atendeu e quando" - nao "apaga a luz da pulseira". A propagacao entra
- * junto com a ingestao.
+ * Sao duas coisas distintas, e por muito tempo so a primeira existia. panic e
+ * fall sao latched no firmware: ficam acesos ate serem reconhecidos. Antes do
+ * canal de descida, apertar "Atendi" registrava a autoria e deixava a luz
+ * acesa no pulso do paciente.
+ *
+ * Agora grava tambem a marca d'agua em Device.desired.ack, que a pulseira
+ * recebe na resposta do proprio POST de telemetria que ela ja faz. A luz
+ * apaga no ciclo seguinte, e o frame que mostra o alerta apagado e o que
+ * confirma - nao ha confirmacao direta, o canal e fire-and-forget.
  *
  * Sem isto a lista de alertas ativos nunca encolhe: uma queda de tres semanas
  * atras continua no topo da tela, e a enfermagem para de olhar.
@@ -81,7 +87,28 @@ export async function acknowledgeAlert(
 
   await assertPodeReconhecer(alerta.patientId ?? null, actor);
 
-  // Idempotente: reconhecer duas vezes nao reescreve quem atendeu primeiro.
+  // A descida e armada ANTES do retorno idempotente, de proposito.
+  //
+  // Reconhecer duas vezes nao deve reescrever quem atendeu primeiro - mas
+  // tambem nao pode ser um beco sem saida: se a primeira descida se perdeu, a
+  // pulseira continua acesa, e apertar de novo e exatamente o que a pessoa
+  // faz. Se o rearme ficasse depois do return, o botao nunca mais teria
+  // efeito e a luz ficaria acesa para sempre.
+  if (alerta.isLatched && alerta.bootAt && alerta.sinceUptimeMs !== null) {
+    const device = await Device.findById(alerta.deviceId);
+    if (device) {
+      const armou = armarAck(
+        device,
+        { bootAt: alerta.bootAt, sinceUptimeMs: alerta.sinceUptimeMs },
+        new Types.ObjectId(actor.id),
+      );
+      // Nao armou: ocorrencia de ligada anterior. O reboot ja apagou a luz,
+      // entao nao ha o que destravar - e a pulseira nem saberia a que boot_id
+      // a marca se refere.
+      if (armou) await device.save();
+    }
+  }
+
   if (alerta.status === 'acknowledged') return alerta;
 
   alerta.status = 'acknowledged';

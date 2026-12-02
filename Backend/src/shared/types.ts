@@ -156,6 +156,60 @@ export const INTERVALO_DE_AMOSTRAGEM_MS = 60_000;
 /** Lote maximo de frames por request. O teto real e o limite de 256 kB do corpo. */
 export const MAX_FRAMES_POR_LOTE = 200;
 
+/**
+ * Codigos dos comandos que o firmware ja conhece, da secao 4 do
+ * VitalWatch_Comunicacao.pdf ("Comandos do gateway para a pulseira").
+ *
+ * Nao inventamos codigo novo: o quadro ESP-NOW CMD ja carrega
+ * {comando, argumento, nonce} e esses quatro ja estao implementados na
+ * pulseira. O espaco de codigos esta quase vazio, entao acrescentar depois e
+ * barato - mas e trabalho de firmware, nao nosso.
+ *
+ * ACK_ALERTS nao entra nesta lista de proposito: reconhecer alerta e ESTADO
+ * (ver desired.ackedAlerts no Device), nao acao pontual. Mandar um ACK pela
+ * fila faria um alerta reconhecido voltar a ser reconhecido a cada reentrega.
+ */
+export const COMANDOS_PONTUAIS = {
+  beep: 4,
+  test_panic: 2,
+  test_fall: 3,
+} as const;
+export type ComandoPontual = keyof typeof COMANDOS_PONTUAIS;
+export const NOMES_DE_COMANDO = Object.keys(COMANDOS_PONTUAIS) as ComandoPontual[];
+export const CODIGOS_PONTUAIS = Object.values(COMANDOS_PONTUAIS);
+
+/**
+ * ATENCAO para test_panic e test_fall: eles geram alerta DE VERDADE no
+ * historico do paciente, porque voltam pela ingestao como qualquer alerta.
+ *
+ * A queda de teste e distinguivel - o firmware manda fall.simulated e o
+ * banco guarda (reading.model). O panico de teste NAO TEM campo equivalente:
+ * um test_panic disparado de longe entra no prontuario indistinguivel de um
+ * panico real. Esta pendente pedir esse campo ao firmware.
+ *
+ * Por isso os dois exigem manageDevice, que e a permissao da enfermagem -
+ * quem coloca a pulseira no paciente, nao o familiar.
+ */
+export const COMANDOS_QUE_GERAM_ALERTA: ComandoPontual[] = ['test_panic', 'test_fall'];
+
+/**
+ * Quanto tempo um comando pontual vale.
+ *
+ * Curto de proposito. Um "toque o buzzer para eu achar a pulseira" que nao
+ * chegou em cinco minutos nao deve tocar quando ela sair do bolso: a essa
+ * altura ninguem esta mais procurando, e o apito vira susto.
+ */
+export const VALIDADE_DO_COMANDO_MS = 5 * 60_000;
+
+/**
+ * Quantas vezes um comando pontual pode ser entregue antes de desistir.
+ *
+ * Nao ha confirmacao possivel para um beep - ele nao deixa rastro na
+ * telemetria. Entao entregamos uma vez e paramos; o nonce protege a pulseira
+ * de executar duas vezes caso a resposta se perca e a entrega se repita.
+ */
+export const MAX_ENTREGAS_DO_COMANDO = 1;
+
 /** Identidade do requisitante, montada por middleware/authenticate. */
 export interface AuthenticatedUser {
   id: string;

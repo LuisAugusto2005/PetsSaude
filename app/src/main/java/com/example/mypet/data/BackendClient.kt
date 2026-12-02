@@ -116,11 +116,53 @@ object BackendClient {
     )
 
     data class ResultadoIngestao(
+        /**
+         * O id da pulseira NO BACKEND, que a resposta da ingestão já devolve.
+         *
+         * É assim que o app descobre contra qual aparelho mandar comando, sem
+         * rota de busca nenhuma: ele aprende ao entregar telemetria. Antes do
+         * primeiro repasse ele não sabe, e os botões ficam desligados — o que
+         * é honesto, porque antes disso o servidor também não conhece a
+         * pulseira.
+         */
+        val pulseiraId: String,
+        val banda: Int,
         val gravadas: Int,
         val duplicadas: Int,
         val amostradas: Int,
         val alertasCriados: Int,
+        /** O que o servidor quer que a pulseira faça. Nulo = nada pendente. */
+        val descida: Descida? = null,
     )
+
+    /**
+     * O canal de descida, que vem de carona na resposta da ingestão.
+     *
+     * A pulseira não aguenta manter conexão aberta — gasta 40 mA e dura 8 h,
+     * e o rádio é o principal culpado. Então o servidor responde os comandos
+     * no mesmo POST que já estava acontecendo. Custo de energia: zero.
+     *
+     * Quem recebe isto é quem entregou a telemetria. Quando é este app
+     * (repasse por BLE ou pela LAN), é ele que tem de repassar ao gateway —
+     * e isso funciona HOJE, sem nenhuma mudança de firmware, porque o
+     * gateway já aceita os comandos em `GatewayClient.Comando`.
+     */
+    data class Descida(
+        /** Para qual pulseira. Conferir antes de executar. */
+        val band: Int,
+        val ack: Ack?,
+        val comandos: List<Comando>,
+    )
+
+    /**
+     * Marca d'água: destrave todo alerta latched com `since_ms <= ateMs`.
+     *
+     * Não é lista de ocorrências porque o comando que a pulseira tem é
+     * ACK_ALERTS, que reconhece todos de uma vez.
+     */
+    data class Ack(val bootId: Int?, val ateMs: Long)
+
+    data class Comando(val nonce: String, val cmd: String, val code: Int, val arg: Int?)
 
     // --- Autenticação -----------------------------------------------------
 
@@ -240,11 +282,61 @@ object BackendClient {
             .build()
         val j = executar(pedido)
         ResultadoIngestao(
+            pulseiraId = j.optString("deviceId"),
+            banda = j.optInt("bandNumber"),
             gravadas = j.optInt("gravadas"),
             duplicadas = j.optInt("duplicadas"),
             amostradas = j.optInt("amostradas"),
             alertasCriados = j.optJSONObject("alertas")?.optInt("criados") ?: 0,
+            descida = j.optJSONObject("descida")?.let { lerDescida(it) },
         )
+    }
+
+    private fun lerDescida(d: JSONObject): Descida {
+        val ack = d.optJSONObject("ack")?.let {
+            Ack(
+                // optInt devolve 0 para ausente, e 0 é boot_id válido. Por
+                // isso o has() explícito: confundir "sem boot_id" com
+                // "ligada zero" faria o ack ser aplicado na ligada errada.
+                bootId = if (it.has("boot_id") && !it.isNull("boot_id")) it.optInt("boot_id") else null,
+                ateMs = it.optLong("until_ms"),
+            )
+        }
+        val comandos = mutableListOf<Comando>()
+        val arr = d.optJSONArray("commands")
+        if (arr != null) {
+            for (i in 0 until arr.length()) {
+                val c = arr.optJSONObject(i) ?: continue
+                comandos.add(
+                    Comando(
+                        nonce = c.optString("nonce"),
+                        cmd = c.optString("cmd"),
+                        code = c.optInt("code"),
+                        arg = if (c.has("arg")) c.optInt("arg") else null,
+                    ),
+                )
+            }
+        }
+        return Descida(band = d.optInt("band"), ack = ack, comandos = comandos)
+    }
+
+    /** Enfileira uma ação pontual para a pulseira. 202: aceita, não executada. */
+    suspend fun enfileirarComando(
+        baseUrl: String,
+        access: String,
+        deviceId: String,
+        cmd: String,
+        arg: Int? = null,
+    ): Unit = withContext(Dispatchers.IO) {
+        val corpo = JSONObject().put("cmd", cmd)
+        if (arg != null) corpo.put("arg", arg)
+        val pedido = Request.Builder()
+            .url(normalizar(baseUrl) + "/api/devices/" + deviceId + "/commands")
+            .header("Authorization", "Bearer $access")
+            .post(corpo.toString().toRequestBody(JSON))
+            .build()
+        executar(pedido)
+        Unit
     }
 
     // --- Encanamento ------------------------------------------------------

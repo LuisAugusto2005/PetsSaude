@@ -91,6 +91,26 @@ class VitalWatchViewModel(private val app: Application) : AndroidViewModel(app) 
     var ultimoRepasse by mutableStateOf<String?>(null)
         private set
 
+    /**
+     * A pulseira no cadastro do servidor, aprendida ao entregar telemetria.
+     *
+     * Nula até o primeiro repasse dar certo. Enquanto for nula não há contra
+     * quem mandar comando, e os botões ficam desligados - o que é honesto,
+     * porque nesse ponto o servidor também ainda não conhece esta pulseira.
+     */
+    var pulseiraNoBackend by mutableStateOf<String?>(null)
+        private set
+
+    /**
+     * O que o servidor mandou de volta no último repasse.
+     *
+     * Existe para o circuito ser VISÍVEL sem pulseira nenhuma: você aperta um
+     * comando, ele sobe, e aparece aqui quando desce de volta. É a única
+     * forma de testar o canal enquanto o firmware não lê o bloco.
+     */
+    var ultimaDescida by mutableStateOf<String?>(null)
+        private set
+
     // Tela de configurações
     var procurando by mutableStateOf(false)
         private set
@@ -508,6 +528,19 @@ class VitalWatchViewModel(private val app: Application) : AndroidViewModel(app) 
      * registra quem atendeu e quando, mas não alcança a pulseira (não existe
      * canal de descida). Cada um faz metade.
      */
+    /**
+     * Atende um alerta nos dois mundos, que são duas coisas diferentes.
+     *
+     * O backend registra QUEM atendeu e arma a marca d'água que vai apagar a
+     * luz pela nuvem - no ritmo da telemetria, e funciona de qualquer lugar.
+     * O gateway apaga a luz AGORA, mas só se este celular estiver na mesma
+     * rede, e não registra autoria nenhuma.
+     *
+     * Os dois são disparados de forma independente, cada um com seu try: o
+     * sucesso de um não depende do outro. Estar fora da rede do gateway não
+     * pode impedir o registro de quem atendeu, e o servidor fora do ar não
+     * pode impedir a luz de apagar para quem está do lado do paciente.
+     */
     fun reconhecerNoBackend(alertaId: String) {
         viewModelScope.launch {
             mensagemBackend = try {
@@ -518,6 +551,20 @@ class VitalWatchViewModel(private val app: Application) : AndroidViewModel(app) 
                 throw e
             } catch (e: Exception) {
                 BackendClient.descreverErro(e)
+            }
+
+            // Atalho pela LAN: apaga a luz na hora em vez de esperar o ciclo
+            // de telemetria. Se falhar, não é erro - a marca d'água já está
+            // armada no servidor e desce no próximo frame de qualquer jeito.
+            val url = settings.gatewayUrl
+            if (url.isNotBlank()) {
+                try {
+                    fonte.enviar(url, GatewayClient.Comando.RECONHECER)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Silêncio de propósito: ver acima.
+                }
             }
         }
     }
@@ -548,6 +595,11 @@ class VitalWatchViewModel(private val app: Application) : AndroidViewModel(app) 
                     } ?: continue
                     ultimoRepasse =
                         "${lote.size} frames enviados · ${r.gravadas} gravados, ${r.amostradas} amostrados"
+                    if (r.pulseiraId.isNotBlank()) pulseiraNoBackend = r.pulseiraId
+                    r.descida?.let {
+                        ultimaDescida = descrever(it)
+                        executarDescida(it)
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -559,6 +611,96 @@ class VitalWatchViewModel(private val app: Application) : AndroidViewModel(app) 
                     ultimoRepasse = "Falha ao enviar: ${BackendClient.descreverErro(e)}"
                 }
             }
+        }
+    }
+
+    /** Em português, para a tela mostrar o que desceu. */
+    private fun descrever(d: BackendClient.Descida): String {
+        val partes = mutableListOf<String>()
+        d.ack?.let { partes.add("reconhecer alertas até ${it.ateMs} ms") }
+        for (c in d.comandos) {
+            partes.add(if (c.arg != null) "${c.cmd} (nível ${c.arg})" else c.cmd)
+        }
+        return if (partes.isEmpty()) "nada" else partes.joinToString(" · ")
+    }
+
+    /**
+     * Manda um comando para a pulseira PELO SERVIDOR.
+     *
+     * Diferente de [testar], que fala com o gateway na rede local: isto sobe
+     * para a nuvem, fica guardado, e desce na resposta do próximo repasse de
+     * telemetria - de qualquer lugar do mundo, e sem a pulseira precisar
+     * manter conexão nenhuma.
+     *
+     * Em compensação não é instantâneo, e pode nunca chegar: se a pulseira
+     * estiver desligada, o comando expira em 5 minutos. Por isso a mensagem
+     * fala em "na fila", não em "enviado".
+     */
+    fun mandarComandoPeloServidor(cmd: String, arg: Int? = null) {
+        val pulseira = pulseiraNoBackend
+        if (pulseira == null) {
+            mensagemBackend = "Ainda não sei qual pulseira é no servidor. Espere um repasse."
+            return
+        }
+        viewModelScope.launch {
+            mensagemBackend = try {
+                comSessao {
+                    BackendClient.enfileirarComando(settings.backendUrl, it, pulseira, cmd, arg)
+                }
+                "\"$cmd\" na fila. Desce no próximo repasse de telemetria."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                BackendClient.descreverErro(e)
+            }
+        }
+    }
+
+    /**
+     * Repassa ao gateway o que o servidor mandou para a pulseira.
+     *
+     * Este é o caminho que fecha o circuito HOJE, sem nenhuma mudança de
+     * firmware: o celular já entrega a telemetria, já recebe a resposta, e o
+     * gateway já aceita estes comandos. Enquanto a pulseira não aprender a
+     * ler o bloco de descida sozinha, é o app que faz a ponte.
+     *
+     * A trava da banda não é paranoia. As rotas do gateway agem na "pulseira
+     * em destaque" dele, e não há `?band=N` ainda (está pedido na seção 8.6
+     * do contrato). Se a pulseira em destaque não for a que o comando
+     * endereça, executar apagaria o alerta da pulseira ERRADA - o alerta de
+     * um paciente sumindo porque o de outro foi atendido. Não executar é
+     * ruim; executar na errada é perigoso.
+     */
+    private suspend fun executarDescida(d: BackendClient.Descida) {
+        val url = settings.gatewayUrl
+        if (url.isBlank()) return
+
+        val aoVivo = telemetria
+        if (aoVivo == null || aoVivo.deviceId != d.band) {
+            ultimoRepasse = "Comando para a pulseira ${d.band} ignorado: não é a do gateway"
+            return
+        }
+
+        try {
+            if (d.ack != null) fonte.enviar(url, GatewayClient.Comando.RECONHECER)
+            for (c in d.comandos) {
+                when (c.code) {
+                    2 -> fonte.enviar(url, GatewayClient.Comando.TESTE_PANICO)
+                    3 -> fonte.enviar(url, GatewayClient.Comando.TESTE_QUEDA)
+                    4 -> fonte.enviar(url, GatewayClient.Comando.TESTE_BEEP, c.arg ?: 2)
+                    // Código que este app não conhece: ignorar em silêncio é
+                    // o certo. O servidor pode ganhar comandos novos antes do
+                    // app, e travar aqui transformaria isso em bug de campo.
+                    else -> Unit
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // O gateway sumiu da rede. O servidor continua mandando a marca
+            // d'água na próxima resposta, então isto se resolve sozinho
+            // quando a rede voltar - não há nada a reenfileirar aqui.
+            ultimoRepasse = "Comando não chegou ao gateway: ${GatewayClient.descreverErro(e)}"
         }
     }
 

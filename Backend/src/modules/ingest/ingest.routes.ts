@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { authenticateIngest } from '../../middleware/authenticateIngest.js';
 import { ingestLimiter } from '../../middleware/limiters.js';
 import { validate } from '../../middleware/validate.js';
-import { ingestTelemetryHandler } from './ingest.controller.js';
+import { ingestTelemetryHandler, pendenciasHandler } from './ingest.controller.js';
 import { ingestBodySchema } from './ingest.schemas.js';
 
 export const ingestRouter = Router();
@@ -26,3 +26,11 @@ ingestRouter.post(
   validate({ body: ingestBodySchema }),
   ingestTelemetryHandler,
 );
+
+/**
+ * Socorro para o caminho de erro: a descida sem entregar telemetria.
+ *
+ * O piggyback perde o bloco quando a resposta e 400/429/5xx. Esta rota e para
+ * o firmware chamar DEPOIS de um nao-2xx, nao no caminho normal.
+ */
+ingestRouter.get('/commands', authenticateIngest, ingestLimiter, pendenciasHandler);

@@ -72,6 +72,14 @@ export const firmwareTelemetrySchema = z.looseObject({
    * Ver docs/contrato-firmware.md.
    */
   boot_id: z.number().int().min(0).optional(),
+  /**
+   * Versao de limiares que a pulseira esta aplicando.
+   *
+   * E a metade dela da reconciliacao de config: o servidor so para de mandar
+   * quando este numero alcanca o desejado. Ainda nao existe no firmware - e
+   * pedido no contrato.
+   */
+  config_version: z.number().int().min(0).optional(),
 
   /**
    * Pior nivel de alerta ativo, como o firmware ja manda ('none' quando nao

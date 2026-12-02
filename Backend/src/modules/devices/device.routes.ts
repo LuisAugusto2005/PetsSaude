@@ -2,6 +2,13 @@ import { Router } from 'express';
 import { authenticate } from '../../middleware/authenticate.js';
 import { requireRole } from '../../middleware/requireRole.js';
 import { validate } from '../../middleware/validate.js';
+import { comandoLimiter } from '../../middleware/limiters.js';
+import {
+  criarComandoHandler,
+  definirConfigHandler,
+  listarComandosHandler,
+} from '../commands/command.controller.js';
+import { configDesejadaSchema, criarComandoSchema } from '../commands/command.schemas.js';
 import { idParamSchema } from '../../shared/validation.js';
 import {
   assignDeviceHandler,
@@ -83,4 +90,33 @@ deviceRouter.delete(
   requireRole('admin'),
   validate({ params: idParamSchema }),
   revokeIngestTokenHandler,
+);
+
+/**
+ * Canal de descida: o que o servidor quer que a pulseira faca.
+ *
+ * Nada aqui alcanca a pulseira na hora. O comando fica guardado e desce na
+ * resposta do proximo POST de telemetria que ela (ou o gateway, ou o celular)
+ * fizer. Por isso a resposta e 202, nao 201.
+ *
+ * Sem requireRole: a permissao e por vinculo, nao por papel. assertPodeComandar
+ * exige manageDevice no vinculo ativo - que e da enfermagem, quem coloca a
+ * pulseira - ou admin quando a pulseira nao esta com ninguem.
+ */
+deviceRouter.post(
+  '/:id/commands',
+  comandoLimiter,
+  validate({ params: idParamSchema, body: criarComandoSchema }),
+  criarComandoHandler,
+);
+deviceRouter.get(
+  '/:id/commands',
+  validate({ params: idParamSchema }),
+  listarComandosHandler,
+);
+deviceRouter.patch(
+  '/:id/desired-config',
+  comandoLimiter,
+  validate({ params: idParamSchema, body: configDesejadaSchema }),
+  definirConfigHandler,
 );

@@ -19,6 +19,7 @@ import '../modules/patients/patient.model.js';
 import '../modules/carelinks/careLink.model.js';
 import '../modules/devices/device.model.js';
 import '../modules/devices/deviceAssignment.model.js';
+import '../modules/commands/deviceCommand.model.js';
 import '../modules/telemetry/reading.model.js';
 import '../modules/telemetry/alert.model.js';
 import '../modules/audit/accessLog.model.js';

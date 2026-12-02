@@ -16,22 +16,58 @@ bloqueia as outras duas: **nao existe autenticacao em lugar nenhum** — nem no
 app, nem no gateway (HTTP sem TLS nem senha), nem no topico ntfy. Sem saber
 quem e quem, nao ha como decidir para quem mandar um alerta.
 
+## Em producao
+
+O backend esta no ar em **https://vitalwatchserver.onrender.com**.
+
+|                         |                                              |
+| ----------------------- | -------------------------------------------- |
+| Documentacao interativa | https://vitalwatchserver.onrender.com/docs   |
+| Saude do servico        | https://vitalwatchserver.onrender.com/health |
+
+Sobe do repositorio `LuisAugusto2005/PetsSaude`, branch `main`, com
+`rootDir: Backend` — a configuracao esta em `render.yaml`.
+
+**O plano gratuito do Render hiberna** depois de 15 minutos sem trafego, e a
+primeira requisicao depois disso leva cerca de 50 segundos. Para desenvolvimento
+nao atrapalha. Para a etapa de notificacao de queda e inaceitavel: ou se passa
+para um plano pago, ou se mantem um cron batendo em `/health`. Quem escrever
+cliente precisa de timeout de leitura folgado — o app Android usa 70 s por causa
+disso.
+
+Duas armadilhas de deploy que ja custaram uma rodada cada:
+
+- o `buildCommand` precisa de `npm ci --include=dev`. O Render roda com
+  `NODE_ENV=production`, e nesse modo o `npm ci` pula as devDependencies — onde
+  moram o `typescript` e os `@types`. Sem isso o `tsc` compila sem saber o que e
+  `process` nem `express`, e os erros parecem ser do codigo;
+- o Atlas precisa liberar `0.0.0.0/0` em Network Access, porque o plano gratuito
+  do Render nao tem IP de saida fixo. O sintoma e o servico subir e o `/health`
+  responder `503 degradado`.
+
 ## O que esta pronto e o que nao esta
 
-|                                                         | Status      |
-| ------------------------------------------------------- | ----------- |
-| Cadastro e login (JWT com refresh rotativo)             | pronto      |
-| Papeis: responsavel, enfermagem, admin                  | pronto      |
-| Aprovacao de conta de enfermagem pelo admin             | pronto      |
-| Pacientes e vinculos de cuidado (CareLink)              | pronto      |
-| Pulseiras e historico de emprestimo                     | pronto      |
-| Leitura de telemetria, alertas e reconhecimento         | pronto      |
-| Export CSV/JSON em stream, historico e trilha de acesso | pronto      |
-| Ingestao de telemetria (pulseira **ou** celular)        | pronto      |
-| Token de ingestao por aparelho                          | pronto      |
-| Canal de descida (ack chegar a pulseira)                | nao comecou |
-| Notificacao de alerta (FCM / ntfy server-side)          | nao comecou |
-| WebSocket/SSE para painel ao vivo                       | nao comecou |
+|                                                         | Status                          |
+| ------------------------------------------------------- | ------------------------------- |
+| Cadastro e login (JWT com refresh rotativo)             | pronto                          |
+| Papeis: responsavel, enfermagem, admin                  | pronto                          |
+| Aprovacao de conta de enfermagem pelo admin             | pronto                          |
+| Pacientes e vinculos de cuidado (CareLink)              | pronto                          |
+| Pulseiras e historico de emprestimo                     | pronto                          |
+| Leitura de telemetria, alertas e reconhecimento         | pronto                          |
+| Export CSV/JSON em stream, historico e trilha de acesso | pronto                          |
+| Ingestao de telemetria (pulseira **ou** celular)        | pronto                          |
+| Token de ingestao por aparelho                          | pronto                          |
+| Canal de descida (comandos para a pulseira)             | servidor pronto, falta firmware |
+| Notificacao de alerta (FCM / ntfy server-side)          | nao comecou                     |
+| WebSocket/SSE para painel ao vivo                       | nao comecou                     |
+
+O canal de descida usa a mesma ideia, invertida: o que o servidor quer que a
+pulseira faca viaja **na resposta do POST de telemetria** que ela ja faz.
+Reconhecer um alerta no app agora apaga a luz da pulseira. Nao ha conexao
+aberta nem polling - a pulseira gasta 40 mA e dura 8 horas, e o radio e o
+principal culpado, entao o canal custa zero energia a mais. O que falta e a
+parte do firmware, em `docs/contrato-firmware.md` secao 8.
 
 A ingestao nao escolhe transporte, de proposito: o ESP32 pode falar wifi direto
 com o servidor ou BLE com o celular, que repassa, e **a mesma rota aceita o

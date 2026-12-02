@@ -9,6 +9,13 @@ import { CareLink } from '../carelinks/careLink.model.js';
 import { Device, type DeviceDoc } from '../devices/device.model.js';
 import { DeviceAssignment } from '../devices/deviceAssignment.model.js';
 import { Alert } from '../telemetry/alert.model.js';
+import {
+  espiarDescida,
+  esquecerAckDaLigadaAnterior,
+  montarDescida,
+  reconciliarAck,
+  type BlocoDeDescida,
+} from '../commands/command.service.js';
 import { Reading } from '../telemetry/reading.model.js';
 import type { FirmwareTelemetry } from '../telemetry/telemetry.schemas.js';
 
@@ -34,6 +41,15 @@ export interface ResultadoDaIngestao {
   /** Frames aceitos e nao gravados por politica de amostragem. */
   amostradas: number;
   alertas: { criados: number; atualizados: number };
+  /**
+   * O que desce nesta resposta: ack, limiares, acoes pontuais.
+   *
+   * Omitido quando nao ha nada, que e o caso comum. Quem entrega a telemetria
+   * e quem recebe isto - a pulseira por wifi, o gateway, ou o celular por
+   * BLE. O servidor nao precisa saber qual, pelo mesmo motivo que nao precisa
+   * saber na subida.
+   */
+  descida?: BlocoDeDescida;
 }
 
 const ORDEM_DOS_NIVEIS: Record<string, number> = { info: 1, warn: 2, critical: 3 };
@@ -181,6 +197,10 @@ function prepararFrames(device: DeviceDoc, frames: FirmwareTelemetry[]): FramePr
         // nas duas colidiria na chave unica e uma leitura seria perdida.
         device.currentBootAt = new Date(agora + ligadasAbertas);
         device.currentBootId = frame.boot_id ?? null;
+        // O reboot ja destravou tudo. Uma marca d'agua herdada da ligada
+        // anterior destravaria em silencio o primeiro panico desta - e
+        // ninguem perceberia, porque a luz simplesmente nunca acenderia.
+        esquecerAckDaLigadaAnterior(device);
         ligadasAbertas++;
       } else if (frame.boot_id !== undefined) {
         device.currentBootId = frame.boot_id;
@@ -531,6 +551,11 @@ export async function ingestTelemetry(
     }
     const rssi = ultimo.frame.gateway?.rssi ?? ultimo.frame.network?.rssi;
     if (rssi !== undefined) device.rssi = rssi;
+    // A pulseira diz que versao de limiares esta aplicando. Enquanto diferir
+    // da desejada, a config continua descendo; quando igualar, para sozinha.
+    if (ultimo.frame.config_version !== undefined) {
+      device.reportedConfigVersion = ultimo.frame.config_version;
+    }
     if (anterior?.at) {
       device.lastSample = {
         at: anterior.at,
@@ -543,7 +568,13 @@ export async function ingestTelemetry(
       };
     }
   }
+  // Antes de montar o que desce: o que a pulseira ja cumpriu sai da lista.
+  // A ordem importa - reconciliar depois faria um ack ja cumprido descer de
+  // novo, e um comando pontual ja entregue sair duas vezes.
+  await reconciliarAck(device, preparados);
   await device.save();
+
+  const descida = await montarDescida(device);
 
   return {
     deviceId: String(device._id),
@@ -556,5 +587,17 @@ export async function ingestTelemetry(
     duplicadas,
     amostradas,
     alertas,
+    ...(descida ? { descida } : {}),
   };
+}
+
+/**
+ * O que esta pendente, sem consumir nada.
+ *
+ * Espelha montarDescida, mas em modo leitura: nao marca comando como enviado.
+ * E a rota de socorro para quando a resposta da ingestao foi um erro e levou
+ * a descida junto.
+ */
+export async function pendenciasDoAparelho(device: DeviceDoc) {
+  return espiarDescida(device);
 }

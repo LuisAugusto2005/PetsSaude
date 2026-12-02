@@ -18,3 +18,24 @@ export const ingestTelemetryHandler = asyncHandler(async (req: Request, res: Res
   // o que o firmware precisa para decidir se pode limpar o buffer.
   res.status(202).json(resultado);
 });
+
+/**
+ * O que estaria pendente para esta pulseira, sem entregar telemetria.
+ *
+ * Existe por causa de um furo do piggyback: a descida viaja na resposta de
+ * sucesso, e um 400 (lote malformado), 429 (acima da cota) ou 5xx devolve o
+ * envelope de erro sem ela. Um ack pode ficar preso ate o proximo frame bom.
+ *
+ * Nao e para uso normal - no caminho feliz a descida ja veio de carona. E
+ * para o firmware chamar DEPOIS de um nao-2xx.
+ *
+ * Nao marca comando pontual como entregue, de proposito: so a entrega junto
+ * com a telemetria conta. Senao um retry de erro consumiria o beep sem que
+ * ninguem o tivesse executado.
+ */
+export const pendenciasHandler = asyncHandler(async (req: Request, res: Response) => {
+  if (!req.device) {
+    throw AppError.forbidden('Esta rota e para a pulseira, com token de aparelho');
+  }
+  res.json({ descida: await ingestService.pendenciasDoAparelho(req.device) });
+});

@@ -83,6 +83,81 @@ const deviceSchema = new Schema(
     },
 
     /**
+     * O que o servidor QUER que a pulseira faca.
+     *
+     * Tudo acima e RELATADO pela pulseira; daqui para baixo e INTENCAO nossa.
+     * A separacao importa: o relatado nunca e escrito por um humano, e o
+     * desejado nunca e escrito pela ingestao. Misturar os dois e como um
+     * termostato que sobrescreve a temperatura pedida com a temperatura lida.
+     *
+     * A pulseira nao recebe isto por uma conexao aberta - ela nao tem bateria
+     * para manter uma. Ela recebe na RESPOSTA do proprio POST de telemetria,
+     * que ela ja faz. Custo de energia: zero.
+     */
+    desired: {
+      /**
+       * Ate onde os alertas latched ja foram atendidos, NESTA ligada.
+       *
+       * panic e fall ficam acesos no firmware ate serem reconhecidos.
+       * Reconhecer no app hoje registra quem atendeu mas nao apaga a luz,
+       * porque nao havia caminho de volta.
+       *
+       * E uma MARCA D'AGUA, nao uma lista de ocorrencias, e a razao e o
+       * firmware: o comando que existe na pulseira e ACK_ALERTS, que
+       * reconhece TODOS os alertas de uma vez e limpa a lista (secao 4 do
+       * VitalWatch_Comunicacao.pdf). Nao ha comando "reconheca esta
+       * ocorrencia". Uma lista de ocorrencias seria uma precisao que o
+       * aparelho nao sabe executar.
+       *
+       * Semantica: destrave todo alerta latched com since_ms <= untilUptimeMs.
+       * Monotona - reconhecer uma ocorrencia mais antiga nunca abaixa a
+       * marca, senao um alerta ja atendido voltaria a acender.
+       *
+       * Vale SO para a ligada em bootAt/bootId. Um reboot ja destrava tudo
+       * sozinho, e uma marca herdada da ligada anterior destravaria em
+       * silencio o primeiro panico da ligada nova. Por isso e zerada quando a
+       * ligada muda.
+       */
+      ack: {
+        bootAt: { type: Date, default: null },
+        /** O boot_id que a pulseira entende. Nulo ate o firmware mandar. */
+        bootId: { type: Number, min: 0, default: null },
+        untilUptimeMs: { type: Number, min: 0, default: null },
+        setAt: { type: Date, default: null },
+        setBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+      },
+
+      /**
+       * Limiares de deteccao, que hoje sao fixos no firmware.
+       *
+       * version incrementa a cada mudanca. A pulseira devolve a versao que
+       * esta aplicando em cada frame (reportedConfigVersion); enquanto as
+       * duas diferirem, o servidor reenvia. Quando igualam, para. E isso que
+       * faz a config se curar sozinha depois de uma resposta perdida, sem
+       * fila e sem confirmacao explicita.
+       *
+       * Os NOMES destes campos ainda precisam ser combinados com quem cuida
+       * do firmware - estao no contrato como pedido, nao como fato.
+       */
+      config: {
+        version: { type: Number, min: 0, default: 0 },
+        fallSensitivity: { type: Number, min: 1, max: 5, default: null },
+        tremorSensitivity: { type: Number, min: 1, max: 5, default: null },
+        sampleIntervalMs: { type: Number, min: 500, max: 60_000, default: null },
+        updatedAt: { type: Date, default: null },
+        updatedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+      },
+    },
+
+    /**
+     * A versao de config que a pulseira diz estar aplicando.
+     *
+     * Fica fora de desired porque e relatado, nao desejado. E a unica metade
+     * da reconciliacao que a pulseira escreve.
+     */
+    reportedConfigVersion: { type: Number, min: 0, default: null },
+
+    /**
      * SHA-256 do token de ingestao do aparelho, nunca o token em si - mesma
      * logica da senha e do refresh token: se o banco vazar, o que vazou nao
      * abre nada.
