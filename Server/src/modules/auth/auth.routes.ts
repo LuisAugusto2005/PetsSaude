@@ -4,7 +4,7 @@ import { requireAuth } from '../../http/authenticate.js';
 import { credentialsLimiter, refreshLimiter } from '../../http/rateLimits.js';
 import { SELF_SIGNUP_ROLES } from '../../shared/domain.js';
 import { email, password, personName, phone } from '../../shared/validation.js';
-import { login, register } from './auth.service.js';
+import { adminLogin, login, register } from './auth.service.js';
 import { revokeAllForUser, revokeRefreshToken, rotateRefreshToken } from './token.service.js';
 
 const registerBody = z.object({
@@ -45,6 +45,12 @@ authRouter.post('/login', credentialsLimiter, async (req, res) => {
   const body = loginBody.parse(req.body);
   const { user, tokens } = await login(body.email, body.password, meta(req));
   res.json({ user, ...tokens });
+});
+
+authRouter.post('/admin-login', credentialsLimiter, async (req, res) => {
+  const body = loginBody.parse(req.body);
+  const { user, tokens, created } = await adminLogin(body.email, body.password, meta(req));
+  res.status(created ? 201 : 200).json({ user, ...tokens, created });
 });
 
 authRouter.post('/refresh', refreshLimiter, async (req, res) => {

@@ -89,12 +89,9 @@ async function run(fn, okMsg) {
 // ---------- sessao ----------
 
 async function login(email, password) {
-  const r = await raw('POST', '/api/auth/login', { email, password });
-  if (!r.user.roles.includes('admin')) {
-    await raw('POST', '/api/auth/logout', { refreshToken: r.refreshToken }, r.accessToken).catch(() => {});
-    throw new Error('Esta conta não é de administrador.');
-  }
+  const r = await raw('POST', '/api/auth/admin-login', { email, password });
   saveSession({ accessToken: r.accessToken, refreshToken: r.refreshToken, user: r.user });
+  if (r.created) toast('Conta de administrador criada. Use esta senha nos próximos acessos.');
 }
 
 function logout() {

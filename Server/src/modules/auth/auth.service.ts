@@ -1,6 +1,8 @@
 import bcrypt from 'bcryptjs';
-import { AppError, conflict, isDuplicateKey, unauthorized } from '../../http/errors.js';
+import { env } from '../../config/env.js';
+import { AppError, badRequest, conflict, isDuplicateKey, unauthorized } from '../../http/errors.js';
 import { randomToken } from '../../shared/crypto.js';
+import { logger } from '../../shared/logger.js';
 import type { Role } from '../../shared/domain.js';
 import { User, type UserDoc } from '../users/user.model.js';
 import { issueTokens, type ClientMeta, type TokenPair } from './token.service.js';
@@ -57,4 +59,53 @@ export async function login(
   }
   if (user.status === 'disabled') throw new AppError(403, 'ACCOUNT_DISABLED', 'Conta desativada');
   return { user, tokens: await issueTokens(user._id, meta) };
+}
+
+const noActiveAdmin = async () => !(await User.exists({ roles: 'admin', status: 'active' }));
+
+/**
+ * Login do painel /admin. Enquanto nao existir admin ativo, o e-mail de
+ * BOOTSTRAP_ADMIN_EMAIL vira o primeiro admin direto daqui: se nao ha conta, ela
+ * nasce com a senha digitada; se ha (criada pelo app), a senha tem de bater.
+ * Depois do primeiro admin esse caminho fecha e vale so o login normal.
+ */
+export async function adminLogin(
+  email: string,
+  password: string,
+  meta: ClientMeta,
+): Promise<{ user: UserDoc; tokens: TokenPair; created: boolean }> {
+  const bootstrap = env.BOOTSTRAP_ADMIN_EMAIL !== undefined && email === env.BOOTSTRAP_ADMIN_EMAIL;
+  const user = await User.findOne({ email }).select('+passwordHash');
+
+  if (!user) {
+    await getDummyHash().then((h) => bcrypt.compare(password, h));
+    if (!bootstrap || !(await noActiveAdmin())) throw unauthorized('E-mail ou senha incorretos');
+    if (password.length < 10) throw badRequest('A senha do admin precisa ter pelo menos 10 caracteres');
+    let created: UserDoc;
+    try {
+      created = await User.create({
+        email,
+        passwordHash: await bcrypt.hash(password, BCRYPT_COST),
+        name: 'Administrador',
+        roles: ['admin'],
+        status: 'active',
+      });
+    } catch (err) {
+      if (isDuplicateKey(err)) throw unauthorized('E-mail ou senha incorretos');
+      throw err;
+    }
+    logger.warn({ email }, 'Primeiro admin criado pelo painel (BOOTSTRAP_ADMIN_EMAIL)');
+    return { user: created, tokens: await issueTokens(created._id, meta), created: true };
+  }
+
+  if (!(await bcrypt.compare(password, user.passwordHash))) throw unauthorized('E-mail ou senha incorretos');
+  if (!user.roles.includes('admin') && bootstrap && (await noActiveAdmin())) {
+    user.roles = ['admin'];
+    user.status = 'active';
+    await user.save();
+    logger.warn({ email }, 'Usuario promovido a admin pelo painel (BOOTSTRAP_ADMIN_EMAIL)');
+  }
+  if (!user.roles.includes('admin')) throw new AppError(403, 'NOT_ADMIN', 'Esta conta nao e de administrador');
+  if (user.status !== 'active') throw new AppError(403, 'ACCOUNT_DISABLED', 'Conta desativada');
+  return { user, tokens: await issueTokens(user._id, meta), created: false };
 }

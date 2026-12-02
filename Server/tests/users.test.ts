@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { ensureBootstrapAdmin } from '../src/db/bootstrapAdmin.js';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { env } from '../src/config/env.js';
 import { User } from '../src/modules/users/user.model.js';
-import { api, createActor, createUserInDb } from './helpers.js';
+import { api, createActor, createUserInDb, PASSWORD } from './helpers.js';
 
 describe('/users/me', () => {
   it('le e altera o proprio perfil', async () => {
@@ -54,25 +54,53 @@ describe('admin', () => {
   });
 });
 
-describe('bootstrap admin', () => {
-  it('transforma a conta configurada em admin puro quando nao ha admin', async () => {
-    const u = await createUserInDb(['responsavel']);
-    await ensureBootstrapAdmin(u.email);
-    expect((await User.findById(u.id))?.roles).toEqual(['admin']);
+describe('primeiro admin pelo painel', () => {
+  const BOOT = 'chefe@hospital.test';
+  const login = (email: string, password: string) => api().post('/api/auth/admin-login').send({ email, password });
+
+  beforeEach(() => {
+    env.BOOTSTRAP_ADMIN_EMAIL = BOOT;
+  });
+  afterEach(() => {
+    env.BOOTSTRAP_ADMIN_EMAIL = undefined;
   });
 
-  it('promove e ativa uma conta de enfermagem ainda pendente', async () => {
-    const u = await createUserInDb(['enfermagem'], 'pending');
-    await ensureBootstrapAdmin(u.email);
-    const after = await User.findById(u.id);
-    expect(after?.roles).toEqual(['admin']);
-    expect(after?.status).toBe('active');
+  it('cria a conta de admin com a senha digitada, sem papel de familia ou enfermagem', async () => {
+    const res = await login(BOOT, 'senha-do-chefe-1').expect(201);
+    expect(res.body).toMatchObject({ created: true, user: { email: BOOT, roles: ['admin'], status: 'active' } });
+    await api().get('/api/users').set({ Authorization: `Bearer ${res.body.accessToken}` }).expect(200);
+    const again = await login(BOOT, 'senha-do-chefe-1').expect(200);
+    expect(again.body.created).toBe(false);
+    await login(BOOT, 'outra-senha-qualquer').expect(401);
   });
 
-  it('nao faz nada quando ja existe admin', async () => {
+  it('senha curta nao cria a conta', async () => {
+    await login(BOOT, 'curta').expect(400);
+    expect(await User.countDocuments({ email: BOOT })).toBe(0);
+  });
+
+  it('fecha depois que existe admin', async () => {
     await createUserInDb(['admin']);
-    const u = await createUserInDb(['responsavel']);
-    await ensureBootstrapAdmin(u.email);
-    expect((await User.findById(u.id))?.roles).not.toContain('admin');
+    await login(BOOT, 'senha-do-chefe-1').expect(401);
+    expect(await User.countDocuments({ email: BOOT })).toBe(0);
+  });
+
+  it('outro e-mail nao cria nada', async () => {
+    await login('intruso@x.com', 'senha-do-intruso-1').expect(401);
+    expect(await User.countDocuments()).toBe(0);
+  });
+
+  it('conta ja existente com o e-mail do bootstrap vira admin se a senha bater', async () => {
+    const u = await createUserInDb(['enfermagem'], 'pending');
+    await User.updateOne({ _id: u._id }, { email: BOOT });
+    await login(BOOT, 'errada-123456').expect(401);
+    const res = await login(BOOT, PASSWORD).expect(200);
+    expect(res.body.user).toMatchObject({ roles: ['admin'], status: 'active' });
+  });
+
+  it('conta comum nao entra no painel', async () => {
+    const family = await createActor(['responsavel']);
+    const res = await login(family.email, PASSWORD).expect(403);
+    expect(res.body.error.code).toBe('NOT_ADMIN');
   });
 });
