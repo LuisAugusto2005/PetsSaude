@@ -6,6 +6,7 @@
  *
  * Uso: npm run seed
  */
+import { randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import type { Types } from 'mongoose';
 import mongoose from 'mongoose';
@@ -27,15 +28,21 @@ import {
   type AlertKey,
 } from '../src/shared/types.js';
 
-const SENHA = 'vitalwatch123';
+const SENHA = randomBytes(9).toString('base64url');
 
 async function main() {
   if (env.NODE_ENV === 'production') {
     throw new Error('O seed apaga dados e nao roda em producao.');
   }
+  // NODE_ENV sozinho nao protege: um .env local apontando para o Atlas ja
+  // apagou o banco de producao uma vez.
+  const host = new URL(env.MONGODB_URI.replace(/^mongodb(\+srv)?:/, 'http:')).hostname;
+  if (!['localhost', '127.0.0.1', '::1'].includes(host)) {
+    throw new Error(`O seed apaga dados e so roda contra Mongo local (host atual: ${host}).`);
+  }
 
   await connectDatabase();
-  console.log(`Conectado em ${env.MONGODB_URI}`);
+  console.log('Conectado ao Mongo local');
 
   // Num banco vazio os indices unicos parciais ainda nao existem, e o seed
   // inseriria dados que a API depois recusaria.

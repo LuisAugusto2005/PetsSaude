@@ -188,7 +188,8 @@ desatualizada. O documento cru esta em `/docs.json`.
 
 ### Usuarios do seed
 
-Senha de todos: `vitalwatch123`
+A senha e gerada a cada execucao e impressa pelo `npm run seed`. O seed so
+roda contra Mongo local.
 
 | e-mail                   | papel       | acesso                                         |
 | ------------------------ | ----------- | ---------------------------------------------- |
