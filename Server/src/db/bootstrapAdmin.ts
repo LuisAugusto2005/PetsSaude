@@ -3,8 +3,8 @@ import { User } from '../modules/users/user.model.js';
 import { logger } from '../shared/logger.js';
 
 /**
- * Promove a admin uma conta JA cadastrada (BOOTSTRAP_ADMIN_EMAIL), se ainda nao
- * houver admin ativo. Nunca cria conta: senha de admin nao fica em variavel de ambiente.
+ * Transforma em admin (so admin, sem outro papel) uma conta JA cadastrada
+ * (BOOTSTRAP_ADMIN_EMAIL), se ainda nao houver admin ativo. Nunca cria conta: senha de admin nao fica em variavel de ambiente.
  * Loga em warn em todos os casos, para que o motivo apareca no log do Render.
  */
 export async function ensureBootstrapAdmin(email = env.BOOTSTRAP_ADMIN_EMAIL): Promise<void> {
@@ -25,7 +25,8 @@ export async function ensureBootstrapAdmin(email = env.BOOTSTRAP_ADMIN_EMAIL): P
     return;
   }
 
-  user.roles = [...new Set([...user.roles, 'admin' as const])];
+  // So admin: o papel escolhido no cadastro era apenas o caminho para ter uma conta.
+  user.roles = ['admin'];
   user.status = 'active';
   await user.save();
   logger.warn({ email }, 'Usuario promovido a admin por BOOTSTRAP_ADMIN_EMAIL');
