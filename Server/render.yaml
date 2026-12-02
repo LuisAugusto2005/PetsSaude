@@ -36,7 +36,8 @@ services:
         value: ''
       - key: LOG_LEVEL
         value: info
-      # Primeiro admin: cadastre-se como familia pelo app, ponha o e-mail aqui e o
-      # Render reinicia. Depois que houver admin, remova.
+      # Primeiro admin: crie uma conta pelo app (familia ou enfermagem, mesmo pendente),
+      # ponha o e-mail aqui e o Render reinicia: a conta vira admin e fica ativa.
+      # Depois que houver admin, remova.
       - key: BOOTSTRAP_ADMIN_EMAIL
         sync: false

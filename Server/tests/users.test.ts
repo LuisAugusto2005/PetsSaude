@@ -61,6 +61,14 @@ describe('bootstrap admin', () => {
     expect((await User.findById(u.id))?.roles).toContain('admin');
   });
 
+  it('promove e ativa uma conta de enfermagem ainda pendente', async () => {
+    const u = await createUserInDb(['enfermagem'], 'pending');
+    await ensureBootstrapAdmin(u.email);
+    const after = await User.findById(u.id);
+    expect(after?.roles).toEqual(['enfermagem', 'admin']);
+    expect(after?.status).toBe('active');
+  });
+
   it('nao faz nada quando ja existe admin', async () => {
     await createUserInDb(['admin']);
     const u = await createUserInDb(['responsavel']);
