@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VitalWatch · Admin</title>
+<style>
+  :root {
+    --brand: #0e7c86; --brand-dark: #0a5a61; --brand-soft: #e3f4f5;
+    --bg: #f6f8f8; --surface: #fff; --line: #e1e7e7; --text: #16211f; --muted: #5d6b69;
+    --danger: #c62839; --warn: #9a6400; --ok: #237a52;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1516; --surface: #172022; --line: #2a3537; --text: #e3ebea; --muted: #9aa8a6; --brand-soft: #16393c; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  header { background: var(--brand); color: #fff; padding: 12px 20px; display: flex; align-items: center; gap: 16px; }
+  header h1 { font-size: 17px; margin: 0; font-weight: 600; flex: 1; }
+  main { max-width: 1040px; margin: 0 auto; padding: 20px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  nav.tabs { display: flex; gap: 6px; margin-bottom: 16px; }
+  nav.tabs button { flex: 1; }
+  nav.tabs button[aria-selected="true"] { background: var(--brand); color: #fff; border-color: var(--brand); }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 7px 12px; }
+  button.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+  button.danger { color: var(--danger); }
+  button.link { border: 0; background: none; color: var(--brand); padding: 0; text-decoration: underline; }
+  header button { background: transparent; color: #fff; border-color: rgba(255,255,255,.5); }
+  button:disabled { opacity: .5; cursor: default; }
+  input, select { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 7px 10px; }
+  form.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); font-weight: 600; }
+  .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--brand-soft); color: var(--brand-dark); }
+  @media (prefers-color-scheme: dark) { .badge { color: #9fdde2; } }
+  .badge.pending, .badge.maintenance { background: #fff1d6; color: var(--warn); }
+  .badge.disabled, .badge.retired, .badge.inactive { background: #f8dde0; color: var(--danger); }
+  .muted { color: var(--muted); font-size: 13px; }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .detail { margin-top: 14px; border-top: 1px dashed var(--line); padding-top: 14px; }
+  .detail h3 { margin: 0 0 10px; font-size: 16px; }
+  .token { font-family: ui-monospace, monospace; background: var(--brand-soft); padding: 10px; border-radius: 8px; word-break: break-all; }
+  #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); padding: 10px 16px; border-radius: 8px; background: var(--text); color: var(--bg); display: none; max-width: 90vw; }
+  #toast.error { background: var(--danger); color: #fff; }
+  #login { max-width: 380px; margin: 12vh auto; }
+  #login input { width: 100%; margin-bottom: 10px; }
+  #login button { width: 100%; }
+</style>
+</head>
+<body>
+
+<section id="login" class="card" hidden>
+  <h2>VitalWatch · Admin</h2>
+  <p class="muted">Entre com uma conta de administrador.</p>
+  <form id="login-form">
+    <input type="email" id="login-email" placeholder="E-mail" autocomplete="username" required>
+    <input type="password" id="login-password" placeholder="Senha" autocomplete="current-password" required>
+    <button class="primary" type="submit">Entrar</button>
+  </form>
+</section>
+
+<div id="app" hidden>
+  <header>
+    <h1>VitalWatch · Admin</h1>
+    <span id="whoami"></span>
+    <button id="logout">Sair</button>
+  </header>
+  <main>
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="users" aria-selected="true">Contas</button>
+      <button role="tab" data-tab="patients" aria-selected="false">Pacientes</button>
+      <button role="tab" data-tab="devices" aria-selected="false">Pulseiras</button>
+    </nav>
+
+    <section id="tab-users" class="card">
+      <form class="row" id="users-filter">
+        <select id="users-status">
+          <option value="pending">Aguardando aprovação</option>
+          <option value="">Todas</option>
+          <option value="active">Ativas</option>
+          <option value="disabled">Desativadas</option>
+        </select>
+        <input type="search" id="users-q" placeholder="Nome ou e-mail">
+        <button type="submit">Filtrar</button>
+      </form>
+      <table>
+        <thead><tr><th>Nome</th><th>E-mail</th><th>Papéis</th><th>Status</th><th></th></tr></thead>
+        <tbody id="users-body"></tbody>
+      </table>
+    </section>
+
+    <section id="tab-patients" class="card" hidden>
+      <form class="row" id="patient-create">
+        <input id="patient-name" placeholder="Nome do novo paciente" required minlength="2" style="flex:1">
+        <button class="primary" type="submit">Cadastrar paciente</button>
+      </form>
+      <table>
+        <thead><tr><th>Nome</th><th>Status</th><th>Tópico ntfy</th><th></th></tr></thead>
+        <tbody id="patients-body"></tbody>
+      </table>
+      <div id="patient-detail"></div>
+    </section>
+
+    <section id="tab-devices" class="card" hidden>
+      <form class="row" id="device-create">
+        <input id="device-band" type="number" min="1" max="9999" placeholder="Nº da pulseira" required style="width:150px">
+        <input id="device-name" placeholder="Apelido (opcional)">
+        <button class="primary" type="submit">Cadastrar pulseira</button>
+      </form>
+      <table>
+        <thead><tr><th>Pulseira</th><th>Status</th><th>Paciente</th><th>Último contato</th><th></th></tr></thead>
+        <tbody id="devices-body"></tbody>
+      </table>
+      <div id="device-detail"></div>
+    </section>
+  </main>
+</div>
+
+<div id="toast" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>

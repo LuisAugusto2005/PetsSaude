@@ -1,0 +1,42 @@
+# Blueprint do Render para o server. O app Android nao faz deploy aqui.
+#
+# O plano gratuito hiberna depois de 15 min sem trafego e a primeira requisicao
+# leva ~50 s. Pulseira e app usam timeout de 70 s por causa disso.
+services:
+  - type: web
+    name: vitalwatchserver
+    runtime: node
+    plan: free
+    region: oregon
+    rootDir: Server
+    # --include=dev: o Render roda com NODE_ENV=production e o npm ci pularia o
+    # typescript e o tsx. sync-indexes roda aqui, e nao a cada boot, porque apaga
+    # indice que saiu dos schemas e bloqueia enquanto constroi.
+    buildCommand: npm ci --include=dev && npm run build && npm run sync-indexes
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: '22'
+      # String do Atlas apontando para o database vitalwatch_v2. Nao versione.
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: ACCESS_TOKEN_TTL
+        value: 15m
+      - key: REFRESH_TOKEN_TTL
+        value: 30d
+      # Origens de navegador permitidas. O app Android e o /admin nao precisam.
+      - key: CORS_ORIGINS
+        value: ''
+      - key: LOG_LEVEL
+        value: info
+      # Primeiro admin: cadastre-se como familia pelo app, ponha o e-mail aqui e o
+      # Render reinicia. Depois que houver admin, remova.
+      - key: BOOTSTRAP_ADMIN_EMAIL
+        sync: false

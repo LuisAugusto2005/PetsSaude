@@ -6,6 +6,10 @@ ESP32-C3, aplicativo Android e backend na nuvem.
 > O repositório se chama `PetsSaude` por herança do projeto anterior. O sistema
 > é o VitalWatch.
 
+> **Versão 2 em andamento:** o server e o app foram reescritos do zero em
+> [`Server/`](Server/README.md) e [`Android/`](Android/README.md). O `Backend/`
+> e o app da raiz abaixo são a versão 1 e saem quando a 2 estiver no ar.
+
 ## As três peças
 
 | peça | onde | o que faz |
