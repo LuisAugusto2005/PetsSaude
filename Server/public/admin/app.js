@@ -118,6 +118,9 @@ function showTab(name) {
   for (const b of document.querySelectorAll('nav.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === name));
   for (const t of ['users', 'patients', 'devices']) $(`tab-${t}`).hidden = t !== name;
   ({ users: loadUsers, patients: loadPatients, devices: loadDevices })[name]();
+  // O detalhe aberto pode ter ficado velho (mudancas feitas pelo app nesse meio tempo).
+  if (name === 'devices' && $('device-detail').innerHTML && $('device-detail').dataset.id) openDevice($('device-detail').dataset.id);
+  if (name === 'patients' && $('patient-detail').innerHTML && $('patient-detail').dataset.id) openPatient($('patient-detail').dataset.id);
 }
 
 // ---------- contas ----------
