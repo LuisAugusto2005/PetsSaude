@@ -11,7 +11,7 @@ pulseira ──ESP-NOW──> gateway ──ntfy──> celulares (alerta imedia
 | Pasta | O que é |
 |---|---|
 | `Server/` | API Node 22 + TypeScript + MongoDB: contas, pacientes, vínculos, pulseiras, ingest de telemetria, alertas e painel admin em `/admin` |
-| `Android/` | App Android (Kotlin + Jetpack Compose) para família e enfermagem |
+| `App1/` e `App2/` | Apps Android (Kotlin + Jetpack Compose) para família e enfermagem, em duas opções de design |
 | `Server/docs/contrato-firmware.md` | Contrato com a equipe da pulseira: rota, token, frame e canal de descida |
 
 ## Server
@@ -64,4 +64,4 @@ Erros: `{ "error": { "code", "message", "details?" } }`. Listas: `{ "items", "pa
 
 ## App
 
-Ver `Android/README.md`.
+Ver `App1/README.md` e `App2/README.md`.
