@@ -13,6 +13,7 @@ ESP32-C3, app Android e server na nuvem.
 | [`Server/`](Server/README.md) | API (Node 22 + TypeScript + MongoDB), ingestão de telemetria da pulseira e painel `/admin` |
 | [`App1/`](App1/README.md) | app Android (Kotlin + Compose), pacote `app.vitalwatch` |
 | [`App2/`](App2/README.md) | segunda opção de design, com as mesmas funções: dock flutuante de 3 abas e estilo calmo. Pacote `app.vitalwatch.two`, instala ao lado do App1 |
+| [`Simulador/`](Simulador/LEIAME.md) | "Thunder Client da pulseira": página local que finge ser uma pulseira e envia telemetria ao server (`node Simulador/simulador.mjs`) |
 
 O firmware da pulseira fica fora deste repositório. O contrato com ele e os PDFs
 da comunicação estão em [`Server/docs/`](Server/docs/).

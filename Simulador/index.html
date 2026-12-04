@@ -1,0 +1,797 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pulseira · VitalWatch</title>
+<style>
+  :root {
+    --bg: #15171a; --panel: #1c1f23; --panel2: #23272c; --line: #2e3339; --text: #e6e8eb; --muted: #8b939c;
+    --accent: #6fb39b; --accent-wash: #22342e; --ok: #5cc28a; --warn: #e5b04a; --bad: #ef6a5f; --bad-wash: #3b2322;
+    --info: #79a8e8; --mono: ui-monospace, "JetBrains Mono", "Fira Code", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display: flex; flex-direction: column; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  input, select, textarea { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; outline: none; }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  .mono { font-family: var(--mono); font-size: 12.5px; }
+
+  header { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 15px; margin: 0; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  header .target { color: var(--muted); font-size: 12.5px; }
+  header .spacer { flex: 1; }
+
+  main { flex: 1; display: grid; grid-template-columns: 280px minmax(360px, 1fr) minmax(360px, 1fr); min-height: 0; }
+  .col { min-height: 0; overflow: auto; border-right: 1px solid var(--line); }
+  .col:last-child { border-right: 0; }
+  .section { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .section h2 { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; display: flex; align-items: center; justify-content: space-between; }
+
+  .btn { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 11px; }
+  .btn:hover { border-color: #3d444c; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #0d1714; font-weight: 700; }
+  .btn.small { padding: 3px 8px; font-size: 12px; }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+  .btn.ghost:hover { color: var(--text); }
+  .btn.danger { color: var(--bad); }
+
+  /* pulseiras */
+  .band { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 10px; cursor: pointer; border: 1px solid transparent; }
+  .band:hover { background: var(--panel2); }
+  .band.active { background: var(--accent-wash); border-color: #2f4a41; }
+  .band .num { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: var(--panel2); flex: none; }
+  .band.active .num { background: var(--accent); color: #0d1714; }
+  .band .meta { flex: 1; min-width: 0; }
+  .band .meta b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .band .meta span { color: var(--muted); font-size: 12px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #4a5058; display: inline-block; }
+  .dot.on { background: var(--ok); box-shadow: 0 0 0 3px #5cc28a33; }
+  .bandstate { margin-top: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .kv { background: var(--panel2); border-radius: 8px; padding: 6px 8px; }
+  .kv small { display: block; color: var(--muted); font-size: 11px; }
+  .kv b { font-family: var(--mono); font-size: 12.5px; }
+  .latched { color: var(--bad); }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+
+  /* colecao */
+  .group { margin-bottom: 10px; }
+  .group > div { color: var(--muted); font-size: 12px; margin: 6px 2px; }
+  .tpl { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; background: transparent; border: 0; border-radius: 8px; padding: 6px 8px; }
+  .tpl:hover { background: var(--panel2); }
+  .tpl.sel { background: var(--accent-wash); }
+  .tpl .m { font-family: var(--mono); font-size: 10.5px; font-weight: 700; width: 36px; flex: none; }
+  .m.POST { color: var(--warn); } .m.GET { color: var(--ok); }
+  .tpl .x { margin-left: auto; opacity: 0; }
+  .tpl:hover .x { opacity: 1; }
+
+  /* requisicao */
+  .urlbar { display: flex; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .urlbar select { width: 92px; font-family: var(--mono); font-weight: 700; }
+  .urlbar input { flex: 1; font-family: var(--mono); }
+  .tabs { display: flex; gap: 2px; padding: 0 14px; border-bottom: 1px solid var(--line); }
+  .tabs button { background: transparent; border: 0; padding: 9px 12px; color: var(--muted); border-bottom: 2px solid transparent; }
+  .tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+  .pane { padding: 12px 14px; }
+  textarea#body { width: 100%; min-height: 340px; resize: vertical; font-family: var(--mono); font-size: 12.5px; line-height: 1.5; tab-size: 2; }
+  .hint { color: var(--muted); font-size: 12px; }
+  .err { color: var(--bad); font-size: 12px; }
+  .auto { display: flex; gap: 12px; flex-wrap: wrap; margin: 10px 0 0; }
+  .auto label, .check { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); font-size: 12.5px; cursor: pointer; }
+  .repeat { display: flex; gap: 8px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line); }
+  .repeat select { padding: 4px 8px; }
+  .hdr { display: grid; grid-template-columns: 1fr 2fr; gap: 6px; }
+
+  /* resposta */
+  .status { display: flex; gap: 14px; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--line); min-height: 51px; }
+  .badge { font-family: var(--mono); font-weight: 800; padding: 3px 9px; border-radius: 6px; }
+  .s2 { background: #1f3a2c; color: var(--ok); } .s4 { background: #3d3220; color: var(--warn); } .s5, .s0 { background: var(--bad-wash); color: var(--bad); }
+  .status .meta { color: var(--muted); font-size: 12.5px; }
+  pre.json { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: 12.5px; line-height: 1.5; }
+  .k { color: #9cc4f0; } .s { color: #b6d89a; } .n { color: #e8b77a; } .b { color: #d59be8; } .z { color: var(--muted); }
+
+  .band-says { margin: 12px 14px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .band-says h3 { margin: 0; padding: 9px 12px; font-size: 12px; background: var(--panel2); color: var(--muted); letter-spacing: .04em; text-transform: uppercase; display: flex; align-items: center; gap: 8px; }
+  .says { padding: 10px 12px; display: grid; gap: 8px; }
+  .say { display: flex; gap: 10px; align-items: flex-start; }
+  .say .ic { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; flex: none; font-size: 14px; background: var(--panel2); }
+  .say.ack .ic { background: #1f3a2c; } .say.cmd .ic { background: #3d3220; } .say.cfg .ic { background: #20304a; } .say.bad .ic { background: var(--bad-wash); }
+  .say div small { display: block; color: var(--muted); font-size: 12px; }
+  .counts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .counts .kv { text-align: center; }
+
+  /* pulseira apitando */
+  .watch { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--panel2); }
+  .watch.beep { animation: beep .18s ease-in-out 6 alternate; background: var(--warn); color: #1a1408; }
+  @keyframes beep { from { transform: scale(1); } to { transform: scale(1.25) rotate(8deg); } }
+  .banner { margin: 12px 14px 0; padding: 9px 12px; border-radius: 10px; background: #3d3220; color: var(--warn); font-size: 13px; }
+
+  /* historico */
+  footer { border-top: 1px solid var(--line); background: var(--panel); max-height: 150px; overflow: auto; }
+  footer h2 { position: sticky; top: 0; background: var(--panel); margin: 0; padding: 7px 14px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; }
+  .hist { display: grid; grid-template-columns: 70px 60px 50px 1fr 70px; gap: 10px; padding: 4px 14px; cursor: pointer; font-size: 12.5px; align-items: center; }
+  .hist:hover { background: var(--panel2); }
+  .hist .z { font-family: var(--mono); }
+
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 14px; padding: 18px; width: 380px; }
+  dialog::backdrop { background: #0009; }
+  dialog h3 { margin: 0 0 14px; }
+  dialog label { display: block; color: var(--muted); font-size: 12px; margin: 10px 0 4px; }
+  dialog input { width: 100%; }
+  .empty { color: var(--muted); padding: 30px 14px; text-align: center; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="watch" id="watch">⌚</span> Pulseira · VitalWatch</h1>
+  <span class="target" id="target">…</span>
+  <span class="spacer"></span>
+  <span class="hint">Ctrl+Enter envia</span>
+</header>
+
+<main>
+  <!-- ======== ESQUERDA: pulseiras + colecao ======== -->
+  <div class="col">
+    <div class="section">
+      <h2>Pulseiras <button class="btn small" id="addBand">+ nova</button></h2>
+      <div id="bands"></div>
+      <div id="bandState"></div>
+    </div>
+    <div class="section">
+      <h2>Coleção</h2>
+      <div id="collection"></div>
+    </div>
+  </div>
+
+  <!-- ======== CENTRO: requisicao ======== -->
+  <div class="col" style="display:flex;flex-direction:column">
+    <div class="urlbar">
+      <select id="method"><option>POST</option><option>GET</option></select>
+      <input id="path" value="/api/ingest/telemetry" spellcheck="false">
+      <button class="btn primary" id="send">Enviar</button>
+    </div>
+    <div class="tabs" id="reqTabs">
+      <button data-tab="body" class="on">Body</button>
+      <button data-tab="auth">Auth</button>
+      <button data-tab="headers">Headers</button>
+    </div>
+    <div class="pane" id="pane-body" style="flex:1">
+      <textarea id="body" spellcheck="false"></textarea>
+      <div id="bodyErr" class="err"></div>
+      <div class="auto">
+        <span class="hint">Preencher no envio com a pulseira ativa:</span>
+        <label><input type="checkbox" id="autoDevice" checked> device_id</label>
+        <label><input type="checkbox" id="autoBoot" checked> boot_id</label>
+        <label><input type="checkbox" id="autoTs" checked> timestamp_ms</label>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn small" id="format">Formatar JSON</button>
+        <button class="btn small" id="saveTpl">Salvar como modelo</button>
+        <button class="btn small" id="regen" title="Monta o frame de novo com o estado atual da pulseira">Remontar do estado</button>
+      </div>
+    </div>
+    <div class="pane" id="pane-auth" hidden>
+      <label class="check"><input type="radio" name="auth" value="band" checked> Token da pulseira ativa</label><br>
+      <label class="check" style="margin-top:6px"><input type="radio" name="auth" value="custom"> Outro Bearer</label>
+      <input id="authCustom" class="mono" style="width:100%;margin-top:6px" placeholder="vwd_..." spellcheck="false">
+      <label class="check" style="margin-top:6px"><input type="radio" name="auth" value="none"> Sem Authorization</label>
+      <p class="hint" id="authPreview"></p>
+    </div>
+    <div class="pane" id="pane-headers" hidden>
+      <div class="hdr mono"><span class="hint">Content-Type</span><span>application/json</span><span class="hint">Authorization</span><span id="hdrAuth">—</span></div>
+      <p class="hint">O mini servidor local repassa só estes dois cabeçalhos ao server.</p>
+    </div>
+    <div class="repeat">
+      <label class="check"><input type="checkbox" id="repeatOn"> Repetir a cada</label>
+      <select id="repeatEvery"><option value="2">2 s</option><option value="5" selected>5 s</option><option value="10">10 s</option><option value="20">20 s</option></select>
+      <span class="hint">mantém a pulseira "online" (o server considera online quem falou nos últimos 30 s)</span>
+    </div>
+  </div>
+
+  <!-- ======== DIREITA: resposta ======== -->
+  <div class="col">
+    <div class="status" id="status"><span class="hint">Escolha um modelo e clique em Enviar.</span></div>
+    <div id="wake"></div>
+    <div class="band-says" id="bandSays" hidden>
+      <h3>⌚ O que a pulseira faria</h3>
+      <div class="says" id="says"></div>
+    </div>
+    <div class="tabs" id="resTabs">
+      <button data-tab="rbody" class="on">Body</button>
+      <button data-tab="rheaders">Headers</button>
+      <button data-tab="rsent">Enviado</button>
+    </div>
+    <div class="pane" id="pane-rbody"><pre class="json" id="resBody"></pre></div>
+    <div class="pane" id="pane-rheaders" hidden><pre class="json" id="resHeaders"></pre></div>
+    <div class="pane" id="pane-rsent" hidden><pre class="json" id="resSent"></pre></div>
+  </div>
+</main>
+
+<footer>
+  <h2>Histórico <button class="btn small ghost" id="clearHist">limpar</button></h2>
+  <div id="history"></div>
+</footer>
+
+<dialog id="bandDlg">
+  <form method="dialog" id="bandForm">
+    <h3 id="bandDlgTitle">Nova pulseira</h3>
+    <label>Número da pulseira (device_id)</label>
+    <input name="band" type="number" min="1" max="9999" required>
+    <label>Token de ingest (do painel: Pulseiras → Abrir → Emitir token)</label>
+    <input name="token" class="mono" placeholder="vwd_..." required spellcheck="false">
+    <label>Apelido (opcional)</label>
+    <input name="nick" placeholder="ex.: pulseira da Maria">
+    <label>boot_id</label>
+    <input name="bootId" type="number" min="0" value="1">
+    <div class="row" style="margin-top:16px;justify-content:space-between">
+      <button class="btn danger" value="delete" id="bandDelete" type="submit">Remover</button>
+      <span class="row"><button class="btn" value="cancel" formnovalidate>Cancelar</button><button class="btn primary" value="save">Salvar</button></span>
+    </div>
+  </form>
+</dialog>
+
+<script>
+"use strict";
+// ======================================================================
+// Estado guardado no navegador
+// ======================================================================
+const LS = { bands: "vw.sim.bands", active: "vw.sim.active", tpls: "vw.sim.tpls", hist: "vw.sim.hist" };
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+
+let bands = load(LS.bands, []);
+let activeId = load(LS.active, bands[0]?.id ?? null);
+let myTpls = load(LS.tpls, []);
+let history = load(LS.hist, []);
+let current = { tpl: null, dirty: false };
+let lastSentAt = {}; // por pulseira, so na memoria
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const active = () => bands.find((b) => b.id === activeId) ?? null;
+
+function newSim() {
+  return { posture: "sitting", movement: "rest", battery: 87, rssi: -58, fall: null, panic: null, fallCount: 0, panicCount: 0, tremor: null, odd: null, configVersion: null, seenNonces: [] };
+}
+function persistBands() { save(LS.bands, bands); save(LS.active, activeId); }
+
+/** Uptime da pulseira: ms desde a ultima "ligada". */
+const uptime = (b) => Math.max(0, Date.now() - b.bootAt);
+
+// ======================================================================
+// Montagem do frame (igual ao firmware / scripts/simulate-band.ts)
+// ======================================================================
+function buildFrame(b, ts = uptime(b)) {
+  const s = b.sim;
+  const alerts = [];
+  if (s.fall !== null) alerts.push({ id: "fall", level: "critical", detail: "Queda detectada", since_ms: s.fall, active: true });
+  if (s.panic !== null) alerts.push({ id: "panic", level: "critical", detail: "Botao de panico", since_ms: s.panic, active: true });
+  if (s.tremor !== null) alerts.push({ id: "tremor", level: "warn", detail: "Tremor", since_ms: s.tremor.since, active: s.tremor.on });
+  if (s.odd !== null) alerts.push({ id: "odd_motion", level: "warn", detail: "Movimento estranho", since_ms: s.odd.since, active: s.odd.on });
+  const lying = s.fall !== null || s.posture === "lying";
+  const mv = s.tremor?.on ? "tremor" : s.odd?.on ? "agitated" : s.movement;
+  const frame = {
+    device_id: b.band,
+    device_name: `VitalWatch${b.band}`,
+    firmware: "sim-web-1.0",
+    boot_id: b.bootId,
+    timestamp_ms: ts,
+    posture: { id: lying ? "lying" : s.posture, inclination: lying ? 85 : s.posture === "standing" ? 5 : 12, stable: s.movement !== "walking" },
+    movement: {
+      class: mv,
+      energy: { rest: 0.01, light: 0.08, walking: 0.4, tremor: 0.2, agitated: 0.7 }[mv] ?? 0.05,
+      tremor: !!s.tremor?.on,
+      tremor_freq: s.tremor?.on ? 5.2 : 0,
+      odd: !!s.odd?.on,
+    },
+    fall: { detected: s.fall !== null, simulated: true, phase: s.fall !== null ? 3 : 0, count: s.fallCount },
+    panic: { active: s.panic !== null, count: s.panicCount },
+    alerts,
+    battery: { percent: s.battery },
+    network: { link: "wifi", rssi: s.rssi },
+    gateway: { rssi: s.rssi - 4 },
+  };
+  if (s.configVersion !== null) frame.config_version = s.configVersion;
+  return frame;
+}
+
+// Tremor e movimento estranho que acabaram: manda active:false uma vez e esquece.
+function forgetEndedWarnings(b) {
+  if (b.sim.tremor && !b.sim.tremor.on) b.sim.tremor = null;
+  if (b.sim.odd && !b.sim.odd.on) b.sim.odd = null;
+}
+
+// ======================================================================
+// Colecao de modelos
+// ======================================================================
+const T = (id, group, label, opts) => ({ id, group, label, method: "POST", path: "/api/ingest/telemetry", auth: "band", auto: { device: true, boot: true, ts: true }, ...opts });
+const stateTpl = (id, label, posture, movement) => T(id, "Estado", label, {
+  apply: (b) => { b.sim.posture = posture; b.sim.movement = movement; },
+});
+const BUILTIN = [
+  stateTpl("sit", "Sentado, parado", "sitting", "rest"),
+  stateTpl("stand", "Em pé", "standing", "light"),
+  stateTpl("walk", "Andando", "moving", "walking"),
+  stateTpl("lie", "Deitado", "lying", "rest"),
+
+  T("fall", "Alertas", "🔴 Queda", { apply: (b) => { if (b.sim.fall === null) { b.sim.fall = uptime(b); b.sim.fallCount++; } b.sim.movement = "rest"; } }),
+  T("panic", "Alertas", "🔴 Pânico (botão)", { apply: (b) => { if (b.sim.panic === null) { b.sim.panic = uptime(b); b.sim.panicCount++; } } }),
+  T("tremorOn", "Alertas", "🟠 Tremor começou", { apply: (b) => { b.sim.tremor = { since: b.sim.tremor?.since ?? uptime(b), on: true }; } }),
+  T("tremorOff", "Alertas", "Tremor parou", { apply: (b) => { if (b.sim.tremor) b.sim.tremor.on = false; } }),
+  T("oddOn", "Alertas", "🟠 Movimento estranho", { apply: (b) => { b.sim.odd = { since: b.sim.odd?.since ?? uptime(b), on: true }; } }),
+  T("oddOff", "Alertas", "Movimento estranho parou", { apply: (b) => { if (b.sim.odd) b.sim.odd.on = false; } }),
+  T("unlatch", "Alertas", "Destravar na pulseira (local)", { apply: (b) => { b.sim.fall = null; b.sim.panic = null; } }),
+
+  T("bat15", "Bateria", "Bateria baixa (15%)", { apply: (b) => { b.sim.battery = 15; } }),
+  T("bat5", "Bateria", "Bateria acabando (5%)", { apply: (b) => { b.sim.battery = 5; } }),
+  T("bat100", "Bateria", "Bateria cheia (100%)", { apply: (b) => { b.sim.battery = 100; } }),
+
+  T("batch", "Lote", "Lote de 10 frames (buffer)", {
+    auto: { device: true, boot: true, ts: false },
+    build: (b) => { const now = uptime(b); return Array.from({ length: 10 }, (_, i) => buildFrame(b, Math.max(0, now - (9 - i) * 1000))); },
+  }),
+
+  T("commands", "Descida", "Ver comandos pendentes", { method: "GET", path: "/api/ingest/commands", build: () => null }),
+
+  T("noToken", "Erros", "Sem token (401)", { auth: "none" }),
+  T("otherBand", "Erros", "device_id de outra pulseira (409)", {
+    auto: { device: false, boot: true, ts: true },
+    build: (b) => ({ ...buildFrame(b), device_id: b.band + 1000 }),
+  }),
+  T("badType", "Erros", "Campo com tipo errado (400)", {
+    auto: { device: true, boot: true, ts: false },
+    build: (b) => ({ ...buildFrame(b), timestamp_ms: "ontem" }),
+  }),
+  T("badJson", "Erros", "JSON quebrado (400)", { raw: '{ "device_id": 1, "timestamp_ms": 1000, ' }),
+];
+
+function allTemplates() { return [...BUILTIN, ...myTpls.map((t) => ({ ...t, group: "Meus modelos", mine: true }))]; }
+
+function renderCollection() {
+  const groups = {};
+  for (const t of allTemplates()) (groups[t.group] ??= []).push(t);
+  $("collection").innerHTML = Object.entries(groups).map(([g, list]) => `
+    <div class="group"><div>${esc(g)}</div>
+      ${list.map((t) => `<button class="tpl ${current.tpl?.id === t.id ? "sel" : ""}" data-tpl="${esc(t.id)}">
+        <span class="m ${t.method}">${t.method}</span><span>${esc(t.label)}</span>
+        ${t.mine ? `<span class="x btn small ghost" data-del="${esc(t.id)}">✕</span>` : ""}</button>`).join("")}
+    </div>`).join("");
+}
+
+$("collection").addEventListener("click", (e) => {
+  const del = e.target.closest("[data-del]");
+  if (del) {
+    e.stopPropagation();
+    myTpls = myTpls.filter((t) => t.id !== del.dataset.del);
+    save(LS.tpls, myTpls);
+    return renderCollection();
+  }
+  const btn = e.target.closest("[data-tpl]");
+  if (btn) pick(allTemplates().find((t) => t.id === btn.dataset.tpl));
+});
+
+/** Escolher um modelo: aplica no estado da pulseira e monta o corpo. */
+function pick(t, { apply = true } = {}) {
+  const b = active();
+  current = { tpl: t, dirty: false };
+  $("method").value = t.method;
+  $("path").value = t.path;
+  setAuthMode(t.auth ?? "band");
+  $("autoDevice").checked = t.auto?.device ?? true;
+  $("autoBoot").checked = t.auto?.boot ?? true;
+  $("autoTs").checked = t.auto?.ts ?? true;
+  if (t.mine) {
+    $("body").value = t.body ?? "";
+  } else if (t.raw !== undefined) {
+    $("body").value = t.raw;
+  } else if (!b && t.method === "POST") {
+    $("body").value = "";
+    $("bodyErr").textContent = "Cadastre uma pulseira à esquerda primeiro.";
+  } else {
+    if (apply && b) { t.apply?.(b); persistBands(); }
+    const body = t.build ? t.build(b) : buildFrame(b);
+    $("body").value = body === null ? "" : JSON.stringify(body, null, 2);
+  }
+  validateBody();
+  renderCollection();
+  renderBandState();
+  updateAuthPreview();
+}
+
+function regenerate() {
+  if (!current.tpl || current.tpl.mine || current.tpl.raw !== undefined) return;
+  const b = active();
+  if (!b) return;
+  const body = current.tpl.build ? current.tpl.build(b) : buildFrame(b);
+  $("body").value = body === null ? "" : JSON.stringify(body, null, 2);
+  current.dirty = false;
+  validateBody();
+}
+$("regen").onclick = regenerate;
+
+$("saveTpl").onclick = () => {
+  const label = prompt("Nome do modelo:", current.tpl ? current.tpl.label + " (editado)" : "Meu modelo");
+  if (!label) return;
+  const t = { id: "my-" + Date.now(), label, method: $("method").value, path: $("path").value, body: $("body").value, auth: authMode(),
+    auto: { device: $("autoDevice").checked, boot: $("autoBoot").checked, ts: $("autoTs").checked } };
+  myTpls.push(t);
+  save(LS.tpls, myTpls);
+  current = { tpl: { ...t, group: "Meus modelos", mine: true }, dirty: false };
+  renderCollection();
+};
+
+// ======================================================================
+// Pulseiras
+// ======================================================================
+function renderBands({ state = true } = {}) {
+  if (!bands.length) {
+    $("bands").innerHTML = `<p class="hint">Nenhuma pulseira ainda. Clique em <b>+ nova</b> e cole o token que o painel /admin emitiu.</p>`;
+    $("bandState").innerHTML = "";
+    return;
+  }
+  $("bands").innerHTML = bands.map((b) => {
+    const on = lastSentAt[b.id] && Date.now() - lastSentAt[b.id] < 30_000;
+    return `<div class="band ${b.id === activeId ? "active" : ""}" data-band="${b.id}">
+      <div class="num">${b.band}</div>
+      <div class="meta"><b>${esc(b.nick || "Pulseira " + b.band)}</b><span><span class="dot ${on ? "on" : ""}"></span> ${on ? "online" : "offline"} · boot ${b.bootId}</span></div>
+      <button class="btn small ghost" data-edit="${b.id}">editar</button>
+    </div>`;
+  }).join("");
+  if (state) renderBandState();
+}
+
+function fmtUptime(ms) {
+  const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  return h ? `${h}h${String(m).padStart(2, "0")}m` : `${m}m${String(s % 60).padStart(2, "0")}s`;
+}
+
+function renderBandState() {
+  const b = active();
+  if (!b) return ($("bandState").innerHTML = "");
+  const s = b.sim;
+  const latched = [s.fall !== null && `queda @${s.fall}`, s.panic !== null && `pânico @${s.panic}`].filter(Boolean);
+  const warns = [s.tremor && `tremor ${s.tremor.on ? "on" : "off"}`, s.odd && `estranho ${s.odd.on ? "on" : "off"}`].filter(Boolean);
+  $("bandState").innerHTML = `
+    <div class="bandstate">
+      <div class="kv"><small>uptime (timestamp_ms)</small><b id="upt">${fmtUptime(uptime(b))}</b></div>
+      <div class="kv"><small>postura · movimento</small><b>${s.fall !== null ? "lying" : s.posture} · ${s.movement}</b></div>
+      <div class="kv"><small>bateria</small><b><input type="range" min="0" max="100" value="${s.battery}" id="batRange" style="width:70px;padding:0;vertical-align:middle"> ${s.battery}%</b></div>
+      <div class="kv"><small>RSSI</small><b>${s.rssi} dBm</b></div>
+      <div class="kv" style="grid-column:1/-1"><small>alertas travados (até o ack)</small><b class="${latched.length ? "latched" : ""}">${latched.join(", ") || "nenhum"}</b>${warns.length ? `<small>${warns.join(" · ")}</small>` : ""}</div>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn small" id="reboot" title="boot_id novo e uptime zerado">⟳ Reiniciar pulseira</button>
+      <button class="btn small ghost" id="resetSim" title="Volta postura, alertas e bateria ao padrão">limpar estado</button>
+    </div>`;
+  $("batRange").oninput = (e) => { b.sim.battery = Number(e.target.value); persistBands(); renderBandState(); if (!current.dirty) regenerate(); };
+  $("reboot").onclick = () => {
+    b.bootId += 1; b.bootAt = Date.now(); b.sim.fall = null; b.sim.panic = null; b.sim.tremor = null; b.sim.odd = null;
+    persistBands(); renderBands(); if (!current.dirty) regenerate();
+    logLocal(`Pulseira ${b.band} reiniciada: boot_id ${b.bootId}`);
+  };
+  $("resetSim").onclick = () => { b.sim = { ...newSim(), seenNonces: b.sim.seenNonces }; persistBands(); renderBandState(); if (!current.dirty) regenerate(); };
+}
+
+$("bands").addEventListener("click", (e) => {
+  const edit = e.target.closest("[data-edit]");
+  if (edit) { e.stopPropagation(); return openBandDlg(bands.find((b) => b.id === edit.dataset.edit)); }
+  const el = e.target.closest("[data-band]");
+  if (el) { activeId = el.dataset.band; persistBands(); renderBands(); if (!current.dirty) regenerate(); updateAuthPreview(); }
+});
+
+let editing = null;
+function openBandDlg(b) {
+  editing = b ?? null;
+  const f = $("bandForm");
+  $("bandDlgTitle").textContent = b ? `Pulseira ${b.band}` : "Nova pulseira";
+  f.band.value = b?.band ?? (bands.length ? Math.max(...bands.map((x) => x.band)) + 1 : 1);
+  f.token.value = b?.token ?? "";
+  f.nick.value = b?.nick ?? "";
+  f.bootId.value = b?.bootId ?? 1;
+  $("bandDelete").hidden = !b;
+  $("bandDlg").showModal();
+}
+$("addBand").onclick = () => openBandDlg(null);
+$("bandDlg").addEventListener("close", () => {
+  const v = $("bandDlg").returnValue, f = $("bandForm");
+  if (v === "delete" && editing) {
+    if (!confirm(`Remover a pulseira ${editing.band} do simulador? (no server nada muda)`)) return;
+    bands = bands.filter((b) => b !== editing);
+    if (activeId === editing.id) activeId = bands[0]?.id ?? null;
+  } else if (v === "save") {
+    const data = { band: Number(f.band.value), token: f.token.value.trim(), nick: f.nick.value.trim(), bootId: Number(f.bootId.value) || 0 };
+    if (!data.band || !data.token) return;
+    if (editing) Object.assign(editing, data);
+    else {
+      const b = { id: "b" + Date.now(), ...data, bootAt: Date.now(), sim: newSim() };
+      bands.push(b);
+      activeId = b.id;
+    }
+  } else return;
+  persistBands();
+  renderBands();
+  updateAuthPreview();
+  if (!current.dirty) regenerate();
+});
+
+// ======================================================================
+// Requisicao
+// ======================================================================
+function authMode() { return document.querySelector('input[name="auth"]:checked').value; }
+function setAuthMode(m) { document.querySelector(`input[name="auth"][value="${m}"]`).checked = true; }
+function authHeader() {
+  const m = authMode();
+  if (m === "none") return null;
+  if (m === "custom") return $("authCustom").value.trim() ? "Bearer " + $("authCustom").value.trim() : null;
+  return active()?.token ? "Bearer " + active().token : null;
+}
+function mask(h) { return h ? h.replace(/(vwd_.{4}).+(.{4})$/, "$1…$2") : "— (não envia)"; }
+function updateAuthPreview() {
+  const h = authHeader();
+  $("authPreview").textContent = "Vai enviar: " + (h ? mask(h) : "nenhum Authorization");
+  $("hdrAuth").textContent = mask(h);
+}
+document.querySelectorAll('input[name="auth"]').forEach((r) => (r.onchange = updateAuthPreview));
+$("authCustom").oninput = () => { setAuthMode("custom"); updateAuthPreview(); };
+
+function validateBody() {
+  const txt = $("body").value.trim();
+  if (!txt || $("method").value === "GET") return ($("bodyErr").textContent = ""), true;
+  try { JSON.parse(txt); $("bodyErr").textContent = ""; return true; }
+  catch (e) { $("bodyErr").textContent = "JSON inválido: " + e.message + " (vai assim mesmo se você enviar)"; return false; }
+}
+$("body").addEventListener("input", () => { current.dirty = true; validateBody(); });
+$("format").onclick = () => { try { $("body").value = JSON.stringify(JSON.parse($("body").value), null, 2); validateBody(); } catch {} };
+
+/** Aplica device_id/boot_id/timestamp_ms da pulseira ativa, como o firmware faria. */
+function autofill(txt) {
+  const b = active();
+  if (!b || !txt.trim()) return txt;
+  let data;
+  try { data = JSON.parse(txt); } catch { return txt; }
+  const frames = Array.isArray(data) ? data : [data];
+  const now = uptime(b);
+  frames.forEach((f, i) => {
+    if (typeof f !== "object" || f === null) return;
+    if ($("autoDevice").checked) f.device_id = b.band;
+    if ($("autoBoot").checked) f.boot_id = b.bootId;
+    if ($("autoTs").checked) f.timestamp_ms = Math.max(0, now - (frames.length - 1 - i) * 1000);
+  });
+  return JSON.stringify(data, null, 2);
+}
+
+let sending = false;
+async function send({ quiet = false } = {}) {
+  if (sending) return;
+  const b = active();
+  // Repeticao de um modelo do estado: remonta para pegar alertas travados/ack atuais.
+  if (quiet && !current.dirty) regenerate();
+  const method = $("method").value;
+  const path = $("path").value.trim() || "/";
+  let body = method === "GET" ? undefined : autofill($("body").value);
+  if (body !== undefined && body !== $("body").value && !quiet) $("body").value = body;
+  const auth = authHeader();
+  const headers = { "Content-Type": "application/json" };
+  if (auth) headers.Authorization = auth;
+
+  sending = true;
+  $("send").textContent = "Enviando…";
+  $("send").disabled = true;
+  const slow = setTimeout(() => ($("wake").innerHTML = `<div class="banner">Demorando… o Render pode estar acordando (até 1 min).</div>`), 4000);
+  let r;
+  try {
+    const res = await fetch("/proxy" + (path.startsWith("/") ? path : "/" + path), { method, headers, body });
+    r = await res.json();
+  } catch (e) {
+    r = { status: 0, ms: 0, error: "O mini servidor local não respondeu. Ele está rodando? (node simulador.mjs)" };
+  } finally {
+    clearTimeout(slow);
+    $("wake").innerHTML = "";
+    sending = false;
+    $("send").textContent = "Enviar";
+    $("send").disabled = false;
+  }
+
+  if (b && r.status >= 200 && r.status < 300 && method === "POST") {
+    lastSentAt[b.id] = Date.now();
+    forgetEndedWarnings(b);
+  }
+  const entry = { at: Date.now(), bandId: b?.id, band: b?.band, label: current.tpl?.label ?? "manual", method, path, sent: body ?? null, auth: mask(auth), res: r };
+  history.unshift(entry);
+  history = history.slice(0, 50);
+  save(LS.hist, history);
+  showResponse(entry, { live: true });
+  renderHistory();
+  renderBands();
+  if (!current.dirty) regenerate();
+  if ([0, 400, 401, 403, 409].includes(r.status) && $("repeatOn").checked) {
+    $("repeatOn").checked = false;
+    stopRepeat();
+    logLocal("Repetição parada por causa do erro.");
+  }
+}
+$("send").onclick = () => send();
+document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); send(); } });
+
+let repeatTimer = null;
+function stopRepeat() { clearInterval(repeatTimer); repeatTimer = null; }
+function startRepeat() { stopRepeat(); repeatTimer = setInterval(() => send({ quiet: true }), Number($("repeatEvery").value) * 1000); }
+$("repeatOn").onchange = (e) => (e.target.checked ? (send({ quiet: true }), startRepeat()) : stopRepeat());
+$("repeatEvery").onchange = () => { if ($("repeatOn").checked) startRepeat(); };
+
+// ======================================================================
+// Resposta
+// ======================================================================
+function highlight(v) {
+  const json = typeof v === "string" ? v : JSON.stringify(v, null, 2);
+  return esc(json).replace(/(&quot;(?:\\.|[^&]|&(?!quot;))*?&quot;)(\s*:)?|\b(true|false)\b|\bnull\b|-?\b\d+(?:\.\d+)?(?:e[+-]?\d+)?\b/gi, (m, str, colon, bool) => {
+    if (str) return colon ? `<span class="k">${str}</span>${colon}` : `<span class="s">${str}</span>`;
+    if (bool) return `<span class="b">${m}</span>`;
+    if (m === "null") return `<span class="z">${m}</span>`;
+    return `<span class="n">${m}</span>`;
+  });
+}
+
+function showResponse(entry, { live }) {
+  const r = entry.res;
+  const cls = r.status === 0 ? "s0" : `s${String(r.status)[0]}`;
+  let parsed = null;
+  try { parsed = r.body ? JSON.parse(r.body) : null; } catch {}
+  const size = r.body ? `${new Blob([r.body]).size} B` : "";
+  $("status").innerHTML = `<span class="badge ${cls}">${r.status || "ERRO"}</span>
+    <span class="meta">${r.ms} ms ${size ? "· " + size : ""}</span>
+    <span class="meta">${esc(entry.method)} ${esc(entry.path)} · pulseira ${entry.band ?? "—"} · ${new Date(entry.at).toLocaleTimeString()}</span>`;
+  $("resBody").innerHTML = r.error ? `<span class="err">${esc(r.error)}</span>` : parsed !== null ? highlight(parsed) : esc(r.body ?? "");
+  $("resHeaders").innerHTML = r.headers ? highlight(r.headers) : "";
+  $("resSent").innerHTML = entry.sent ? (() => { try { return highlight(JSON.parse(entry.sent)); } catch { return esc(entry.sent); } })() : '<span class="z">(sem corpo)</span>';
+  if (r.status >= 500 || r.status === 0) $("wake").innerHTML = `<div class="banner">${r.status === 0 ? esc(r.error ?? "Sem resposta") : "Erro no server"}. Se for a primeira requisição em 15 min, o Render pode estar acordando: tente de novo.</div>`;
+  interpret(entry, parsed, live);
+}
+
+/** Traduz a resposta no que o firmware faria com ela. */
+function interpret(entry, body, live) {
+  const out = [];
+  const add = (kind, icon, title, sub) => out.push(`<div class="say ${kind}"><span class="ic">${icon}</span><div>${title}${sub ? `<small>${sub}</small>` : ""}</div></div>`);
+  const b = bands.find((x) => x.id === entry.bandId);
+  const r = entry.res;
+  let changed = false;
+
+  if (body?.error) {
+    const hints = {
+      401: "Confira o token no perfil da pulseira (Auth). Token revogado ou digitado errado dá isso.",
+      403: "A pulseira está baixada no painel.",
+      409: "O device_id do frame não é o número desta pulseira.",
+      429: "Muitos envios seguidos. Espere um pouco.",
+      400: "O server recusou o frame inteiro. Veja os campos abaixo.",
+    };
+    const det = (body.error.details ?? []).map((d) => `${esc(d.field)}: ${esc(d.message)}`).join("<br>");
+    add("bad", "⚠", `<b>${esc(body.error.code)}</b>: ${esc(body.error.message)}`, [hints[r.status], det].filter(Boolean).join("<br>"));
+  }
+
+  if (body && "recebidos" in body) {
+    out.push(`<div class="counts">${["recebidos", "gravadas", "duplicadas", "amostradas", "alertas"].map((k) =>
+      `<div class="kv"><small>${k}</small><b>${body[k] ?? 0}</b></div>`).join("")}</div>`);
+  }
+
+  const d = body?.descida;
+  if (d?.ack) {
+    const match = b && (d.ack.boot_id ?? null) === (b.bootId ?? null);
+    const freed = [];
+    if (match && live) {
+      if (b.sim.fall !== null && b.sim.fall <= d.ack.until_ms) { b.sim.fall = null; freed.push("queda"); }
+      if (b.sim.panic !== null && b.sim.panic <= d.ack.until_ms) { b.sim.panic = null; freed.push("pânico"); }
+      if (freed.length) changed = true;
+    }
+    add("ack", "✓", `<b>ack</b>: destravar queda/pânico com since_ms ≤ ${d.ack.until_ms}`,
+      !match ? `boot_id do ack (${d.ack.boot_id}) não é o da pulseira (${b?.bootId}): a pulseira ignoraria.`
+        : freed.length ? `Destravado agora: ${freed.join(" e ")}. Alguém tocou em "Atendi".`
+        : "Nada travado para soltar (o ack é estado: volta em toda resposta).");
+  }
+  if (d?.config) {
+    if (b && live && b.sim.configVersion !== d.config.version) { b.sim.configVersion = d.config.version; changed = true; }
+    add("cfg", "⚙", `<b>config</b> versão ${d.config.version}`, esc(JSON.stringify(d.config)) + "<br>Os próximos frames vão com config_version = " + d.config.version);
+  }
+  for (const c of d?.commands ?? []) {
+    const seen = b?.sim.seenNonces.includes(c.nonce);
+    if (b && live && !seen && entry.method === "POST") {
+      b.sim.seenNonces = [...b.sim.seenNonces, c.nonce].slice(-100);
+      persistBands();
+      if (c.cmd === "beep") beep(c.arg ?? 1);
+    }
+    const what = { beep: `apitar ${c.arg ?? 1}×`, test_fall: "simular queda", test_panic: "simular pânico" }[c.cmd] ?? c.cmd;
+    add("cmd", c.cmd === "beep" ? "🔊" : "▶", `<b>${esc(c.cmd)}</b> (code ${c.code}): ${what}`,
+      `nonce ${esc(c.nonce)}${entry.method === "GET" ? " · GET só consulta, não consome" : seen ? " · repetido, ignorado" : ""}`);
+  }
+  if (entry.method === "GET" && body && !body.descida && !body.error) add("ack", "·", "Nada pendente para esta pulseira.");
+
+  if (changed) { persistBands(); renderBandState(); if (!current.dirty) regenerate(); }
+  $("bandSays").hidden = !out.length;
+  $("says").innerHTML = out.join("");
+}
+
+// Bip pelo alto-falante + a pulseira do cabecalho balancando.
+let audio;
+function beep(times) {
+  const w = $("watch");
+  w.classList.remove("beep"); void w.offsetWidth; w.classList.add("beep");
+  try {
+    audio ??= new AudioContext();
+    for (let i = 0; i < Math.min(times, 5); i++) {
+      const t = audio.currentTime + i * 0.32;
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.frequency.value = 2200; o.type = "square";
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.15, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+      o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.2);
+    }
+  } catch {}
+}
+
+function logLocal(msg) {
+  $("bandSays").hidden = false;
+  $("says").insertAdjacentHTML("afterbegin", `<div class="say"><span class="ic">ℹ</span><div>${esc(msg)}</div></div>`);
+}
+
+// ======================================================================
+// Historico
+// ======================================================================
+function renderHistory() {
+  if (!history.length) return ($("history").innerHTML = `<div class="hint" style="padding:6px 14px">Nada enviado ainda.</div>`);
+  $("history").innerHTML = history.map((h, i) => {
+    const st = h.res.status;
+    const cls = st === 0 ? "s0" : `s${String(st)[0]}`;
+    return `<div class="hist" data-h="${i}"><span class="z">${new Date(h.at).toLocaleTimeString()}</span>
+      <span class="badge ${cls}" style="padding:1px 6px;font-size:11px;text-align:center">${st || "ERR"}</span>
+      <span class="m ${h.method} mono" style="font-size:11px;font-weight:700">${h.method}</span>
+      <span>${esc(h.label)} <span class="hint">· pulseira ${h.band ?? "—"}</span></span>
+      <span class="hint">${h.res.ms} ms</span></div>`;
+  }).join("");
+}
+$("history").addEventListener("click", (e) => {
+  const el = e.target.closest("[data-h]");
+  if (!el) return;
+  const h = history[Number(el.dataset.h)];
+  $("method").value = h.method;
+  $("path").value = h.path;
+  $("body").value = h.sent ?? "";
+  current = { tpl: null, dirty: true };
+  validateBody();
+  renderCollection();
+  showResponse(h, { live: false });
+});
+$("clearHist").onclick = () => { history = []; save(LS.hist, history); renderHistory(); };
+
+// ======================================================================
+// Abas e inicio
+// ======================================================================
+function tabs(barId, prefix) {
+  $(barId).addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-tab]");
+    if (!btn) return;
+    $(barId).querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === btn));
+    $(barId).querySelectorAll("button").forEach((x) => ($("pane-" + x.dataset.tab).hidden = x !== btn));
+  });
+}
+tabs("reqTabs");
+tabs("resTabs");
+
+// Uptime e "online" andando sozinhos.
+setInterval(() => {
+  const b = active();
+  if (b && $("upt")) $("upt").textContent = fmtUptime(uptime(b));
+}, 1000);
+setInterval(() => renderBands({ state: false }), 5000);
+
+fetch("/config").then((r) => r.json()).then((c) => ($("target").textContent = "→ " + c.target)).catch(() => ($("target").textContent = "⚠ mini servidor local fora do ar"));
+
+// Pulseiras antigas sem estado (versao anterior do arquivo) ganham um.
+bands.forEach((b) => { b.sim ??= newSim(); b.bootAt ??= Date.now(); b.sim.seenNonces ??= []; });
+renderBands();
+renderCollection();
+renderHistory();
+updateAuthPreview();
+pick(BUILTIN[0], { apply: false });
+if (!bands.length) openBandDlg(null);
+</script>
+</body>
+</html>
